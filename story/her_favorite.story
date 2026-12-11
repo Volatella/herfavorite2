@@ -246,6 +246,42 @@ Drover: Is it true? What they say about her?
 > He knew which kind that one was, too.
 Drover: Is it true?
 Holt: Every word.
+@amb crowd 0.4 2
+@explore actor=tobin min=24 max=300 count=inn_looked hint="A D to move     E to look"
+@spot bett 80 "The girl by the fire"
+> A girl by the hearth, round-faced and freckled, flour still on her sleeves. She was looking at the coat in his arms the way you look at a snake on a warm stone.
+Bett: Is that hers?
+Tobin: It is.
+Bett: Does she let you touch her things? Just like that?
+Tobin: Somebody has to pick them up.
+> She laughed, and then looked guilty for laughing, and then laughed again.
+Bett: I'm Bett. You can come and tell me about her. After. If she lets you.
+@set bett
+@spot stairs 186 "The stairs"
+> Rust-colored prints on every step, going up. Fainter toward the top, as if she had been wearing the blood off as she climbed.
+~ Nobody went up. Nobody even looked up, now. They were all very carefully looking at their beer.
+@spot holt 222 "Holt"
+Holt: You can put that down, lad.
+Tobin: Where?
+> Holt looked around the room: the wet benches, the sticky bar, the dogs under the tables. There was nowhere good enough. He saw Tobin see it, too, and looked away.
+Holt: Keep it, then.
+@spot keeper 258 "The innkeeper"
+> The innkeeper was filling kettles with shaking hands, two at a time, and setting them on the fire behind the bar.
+Innkeeper: I said I'd heat it myself. I've the girl helping. Don't tell her.
+Tobin: She won't care, as long as it's hot.
+Innkeeper: That's what frightens me, son.
+@spot bench 122 "Sit down with her coat" exit
+> He found a bench by the wall, out of everyone's way, and sat with her coat across his knees.
+@choice
+* Fold it.
+  > He folded it, the way they had been taught in barracks to fold a greatcoat. Sleeves in. Collar square. He laid it across his knees like a flag.
+  @set coat_folded
+* Hold it.
+  > He did not fold it. He held it in his lap with both arms around it, like something that might get cold.
+  @set coat_held
+@end
+> It was still warm when the second round came. It was still warm an hour later.
+@endexplore
 
 # =====================================================================
 @chapter Chapter Four | The Bath
@@ -337,6 +373,11 @@ Vola: The young one. Come here.
 > He looked at the ceiling. Then at the wall. Then at his boots, which seemed safest.
 Tobin: My lady.
 Vola[laugh]: Oh, look at you. Red to the ears. You've been busy downstairs, I think.
+@if coat_held
+Vola[smile]: And you held my coat in your lap all evening, like a little girl with a kitten. Oh, yes. I could feel that too.
+@else
+Vola: And you folded my coat. Sleeves in, collar square. Like a good little soldier.
+@endif
 Vola[smile]: You're cute. Has anyone told you that? I suppose the little one by the woodpile did.
 Vola: Wine. Red. Whatever passes for the best in this place.
 @fade out 0.5
@@ -503,6 +544,10 @@ Vola: Tobin. Be a dear. Fetch more hot water.
 > And the soldiers stayed.
 > This was not the first time. A ferryman at Coldwater. A merchant's guard on the east road. Tobin had walked into the trees afterward and been sick behind a pine, and Holt had stood there saying nothing until he was finished. You did not get used to it. You only learned what to do with your face.
 > But those had been strangers. Two hours ago a girl had told him her mother would skin her alive, and kissed him anyway. He had not even known her surname.
+@if bett
+~ [i]Does she let you touch her things? Just like that?[/i]
+~ Bett. Her name had been Bett. She had told him by the fire, and laughed, and looked guilty for laughing.
+@endif
 > It was his fault. Not the doing of it. But the reason.
 Holt[worried]: Go and get the water.
 Tobin: She...
@@ -1052,10 +1097,29 @@ Steward: Food. Fire. Beds. Come in out of the snow. She does not like her guests
 @show holt holt_in 150 162
 @show soldier soldier 120 162
 > Inside, it was summer. Fires burned everywhere, and none of them gave off any smoke at all. The walls were hung with portraits.
-> A man in old armor before a burning city. A man on a rearing horse. Warlords and generals and kings, in the dress of a dozen centuries.
-@prompt Look closer at the portraits.
+> Warlords and generals and kings, in the dress of a dozen centuries. Holt's eyes went to them before he could stop himself.
+@explore actor=holt min=20 max=300 count=hall_looked hint="A D to move     E to look"
+@spot armor 66 "A man in old armor"
+> A man in armor older than anything in the capital's museums, standing before a burning city. Painted with real love: every flame picked out in gold leaf.
+> Where his face should have been, there was only a black hole, scorched clean through the canvas to the stone.
+@spot rider 206 "A man on a rearing horse"
+> A rider on a rearing black horse, under the banner of a kingdom Holt had never heard of. The horse's face was exquisite. The man's was a burn.
+~ Someone had done it carefully. Not in a rage. The edges were as neat as a cut.
+@spot young 254 "A young man in a soldier's coat"
+> The last one was smaller, and newer. The paint had hardly cracked. A young man in a plain soldier's coat, not so different from the one Holt was wearing.
+> No face.
+> Beside it, on the wall, an empty hook. Waiting.
+@spot fire 300 "The fire"
+> It burned on bare stone, with nothing to feed it and no smoke at all. He held his hand out to it, and felt nothing, nothing, nothing, until he was almost touching it, and then far too much.
+@spot king 114 "A king in a red cloak" exit
 @glow pface 115 52 #ff2a1a 10 a=0.3
+> A king in a red cloak, crowned, one hand resting on the hilt of a sword. A young king. A beautiful one, probably.
+@if hall_looked>=1
+> It was the same as the others. Every one of them had had his face burned out.
+@else
 > Every one of them had had his face burned out.
+@endif
+@endexplore
 @show favorite favorite 196 162 left fade=1.2
 Old man: Don't look at them. She doesn't like it when guests look at them.
 > A real man, this time. Sixty at least, with a soldier's shoulders gone stooped and the emptiest eyes Holt had ever seen in a living face. Like a house where nobody has lived for a long time.
@@ -1217,6 +1281,9 @@ Vola[smile]: But first, tomorrow, I'm going to see what he can do.
 > That night, the window at the top of the tallest tower burned red until dawn. And the next night. And the next.
 > The weeks ran together. The lake froze so hard it boomed at night like distant cannon. Tobin grew until his uniform would not close across his chest, and the servants brought him new clothes, black and red, cut like a lord's.
 > The marks crept past his jaw and down to the backs of his hands, and never stopped glowing anymore. When he walked the halls, the gray-throated old favorites stepped aside for him and lowered their eyes.
+@if seen_young
+> In the great hall, beside the young soldier with no face, the empty hook was not empty anymore. Holt did not go and look. He did not need to. This one still had its face.
+@endif
 @bg manor_bath
 @tint #ffffff
 @amb water 0.4 1
@@ -1436,6 +1503,33 @@ Vola: Good. Goodnight, my love. Do try to stay warm.
 > Holt was gone one gray morning, three weeks before the end of winter.
 > His bed was made up neatly, the blanket folded square. His tracks went down the black stone steps and across the frozen lake and away south. The snow had already begun to fill them in.
 > Something moved in Tobin's chest, under the marks. He did not want to look at it too closely.
+@bg guardroom
+@tint #b0b8d0
+@glow cold 160 110 #8aa8e0 110 a=0.3
+@glow stub 150 146 #ffb04a 14 a=0.35 flicker
+@amb wind 0.15 1
+@amb drone 0.25 2
+@fx motes 0.3
+@show tobin tobin_lord 60 162
+> He went up to Holt's room anyway. He told himself it was to see what the old man had taken.
+@explore actor=tobin min=20 max=300 hint="A D to move     E to look"
+@spot door 30 "The door"
+> Left unlatched. In five months Holt had never once left a door unlatched behind him.
+~ He meant it to be found open. He meant for someone to come up here and stand in it.
+@spot table 160 "The table"
+> A tin cup, rinsed and turned upside down to dry. A stub of candle. And Holt's flask: the dented one they had passed back and forth across a bed at an inn, a lifetime ago. Still half full.
+@choice
+* Take it.
+  > He put it inside his coat. It lay there against the marks, cold. It stayed cold.
+  @set holt_flask
+* Leave it.
+  > He left it where it was. It wasn't his.
+  ~ It had never been his. That was the whole point of it.
+@end
+@spot bed 284 "The bed" exit
+> The blanket folded square, the way the old sergeants teach it, corners sharp enough to cut. A soldier's goodbye. [i]I was here. I left it in good order.[/i]
+~ He didn't say goodbye. Fine. That was fine.
+@endexplore
 @bg small_hall
 @fire sh 270 146 1.2
 @amb wind 0 1
@@ -1699,6 +1793,9 @@ Holt[hurt]: [color=#ffffff]Get her on the throne.[/color]
 @sfx hiss
 @shake 1.5 0.5
 > Something in Tobin's chest cracked.
+@if holt_flask
+> Inside his coat, against his ribs, Holt's flask was still cold. It had been cold all the way south.
+@endif
 @portrait Tobin tobin_break
 @whisper What have you done.
 @whisper What have you done.
@@ -1784,6 +1881,12 @@ Vola: And here I thought you were dull.
 @show f3 favorite 250 162
 > The fires were out, every one. The iron-skinned things were gone, back through whatever doors she had called them out of.
 > Only the men were left. Her old favorites, standing in the dark halls where they had stood when the fires died, staring at their own hands. The gray marks on their throats fading to nothing as he watched.
+@if hall_looked>=2
+> On the walls the portraits hung in the dark. With no fire behind them, the burned places were only holes. Only canvas, and old stone.
+@endif
+@if !holt_flask
+> Upstairs, in a soldier's empty room, a dented tin flask still stood on the table, half full. Nobody had touched it all winter.
+@endif
 Old man: Sire?
 > He knew that one. He had known him seventy years ago, on a battlefield, before she found either of them.
 Aldric: Help me. I have to get to the capital.
@@ -1905,6 +2008,11 @@ Vola: My lord.
 @wait 1.5
 > Somewhere far above, the world went on. Kings were crowned in another hall, and died, and were forgotten. The capital was rebuilt. Children grew up hearing the old story of the sealed hall and did not believe it. In Lirren, the vineyards came into leaf every spring.
 > Inside, in the white light, on the throne of a kingdom that had forgotten them, Tobin Marsh drew Vola Cloven close against his chest and laid his marked hand on the back of her neck.
+@if coat_held
+> The way a boy on an inn bench had once held her coat: with both arms, as if it might get cold.
+@else
+> The way a boy on an inn bench had once folded her coat: carefully. Sleeves in, collar square. A thing worth keeping.
+@endif
 @amb choir 0.4 3
 @vignette 1 2
 Tobin: Stay close to me now.

@@ -8,7 +8,9 @@ the winter she chooses him, and what it makes of them both.
 
 Snow, firelight, and a story you mostly cannot change. Sometimes you are given
 choices and find the one you want struck through. Sometimes you walk behind her
-for a very long time. Near the end, the game asks you to do nothing at all.
+for a very long time. Sometimes you are left alone in a room to look around,
+and what you choose to notice there is remembered, and comes back later.
+Near the end, the game asks you to do nothing at all.
 
 ## Playing
 
@@ -22,10 +24,13 @@ for a very long time. Near the end, the game asks you to do nothing at all.
 | A D or ← → | Walk (in walking scenes) |
 | E | Act when prompted (open a door, wash her hair...) |
 | Ctrl (hold) | Hurry: fast text, auto-advance |
-| Esc | Back to title |
+| L or Tab | Text log |
+| Esc | Pause menu: log, settings, title |
 
-Chapters unlock as you reach them and can be replayed from the title screen.
-Progress is saved to Godot's `user://progress.cfg`.
+The game saves as you go, at every change of scene: **Continue** on the title
+screen picks up where you left off. Chapters unlock as you reach them and can
+be replayed. Settings: text speed, volume, auto-read, screen shake, fullscreen.
+Saves live in Godot's `user://` folder (`progress.cfg`, `settings.cfg`).
 
 **Content:** blood, violence, death, and a relationship built on obsession,
 possession and control. Intimate scenes are implied with fades and never shown.
@@ -37,8 +42,10 @@ project.godot
 scenes/Main.tscn            one node; everything else is built in code
 scripts/main.gd             the story engine: staging, text, walking, choices, effects
 scripts/story_parser.gd     reads the .story script
-scripts/ambience.gd         procedural audio: wind, fire, heartbeat, choir... (no audio files)
+scripts/ambience.gd         procedural audio: wind, fire, heartbeat, choir, a music-box theme (no audio files)
 scripts/marks.gd            her ink, drawn pixel by pixel
+scripts/pause_ctl.gd        opens the pause menu while the game is paused
+shaders/dither_fade.gdshader  fades dissolve in ordered-dither steps
 story/her_favorite.story    the whole game, as an editable script (18 chapters)
 story/README_FORMAT.md      reference for the script format
 tools/gen_art.py            generates every image in assets/

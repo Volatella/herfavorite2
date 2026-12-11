@@ -11,6 +11,8 @@ extends RefCounted
 ##   @choice / * option / * ~locked option / @end
 ##   @walk ... / @at <distance> / @endwalk
 ##   @chapter Chapter One | The Storm
+##   @explore ... / @spot id x "label" [exit] / @endexplore
+##   @set flag [value] / @add flag n / @if cond / @else / @endif
 
 const PAGE_CHARS := 190
 
@@ -18,6 +20,8 @@ static func parse(text: String) -> Dictionary:
 	var out: Array = []
 	var chapters: Array = []
 	var choice_stack: Array = []
+	var if_stack: Array = []
+	var explore = null  # [cmd index, open spot?]
 	var walk = null
 	var event = null
 	var line_no := 0
@@ -47,6 +51,45 @@ static func parse(text: String) -> Dictionary:
 				walk["events"].append(event)
 			for c in _line(line):
 				target.append(c)
+			continue
+		if line.begins_with("@explore"):
+			var ex := _cmd(line)
+			ex["t"] = "explore"
+			ex["spots"] = []
+			out.append(ex)
+			explore = [out.size() - 1, false]
+			continue
+		if line.begins_with("@spot") and explore != null:
+			if explore[1]:
+				out.append({"t": "spot_return"})
+			var sc := _cmd(line)
+			var a: Array = sc["args"]
+			out[explore[0]]["spots"].append({"id": a[0], "x": float(a[1]), "label": a[2] if a.size() > 2 else a[0],
+				"exit": a.has("exit"), "target": out.size()})
+			explore[1] = true
+			continue
+		if line.begins_with("@endexplore") and explore != null:
+			if explore[1]:
+				out.append({"t": "spot_return"})
+			out[explore[0]]["end"] = out.size()
+			explore = null
+			continue
+		if line.begins_with("@if "):
+			out.append({"t": "if", "cond": line.substr(4).strip_edges(), "target": -1})
+			if_stack.append([out.size() - 1, -1])
+			continue
+		if line == "@else" and not if_stack.is_empty():
+			var fr: Array = if_stack.back()
+			out.append({"t": "goto", "target": -1})
+			fr[1] = out.size() - 1
+			out[fr[0]]["target"] = out.size()
+			continue
+		if line == "@endif" and not if_stack.is_empty():
+			var fr2: Array = if_stack.pop_back()
+			if fr2[1] >= 0:
+				out[fr2[1]]["target"] = out.size()
+			else:
+				out[fr2[0]]["target"] = out.size()
 			continue
 		if line == "@choice":
 			out.append({"t": "choice", "opts": []})
@@ -108,10 +151,13 @@ static func _cmd(line: String) -> Dictionary:
 	var kv: Dictionary = {}
 	# quoted strings survive as one argument
 	var re := RegEx.new()
-	re.compile("\"([^\"]*)\"|(\\S+)")
+	re.compile("([A-Za-z_]+)=\"([^\"]*)\"|\"([^\"]*)\"|(\\S+)")
 	for m in re.search_all(rest):
-		var tok := m.get_string(1) if m.get_string(1) != "" else m.get_string(2)
-		if m.get_string(1) == "" and tok.find("=") > 0:
+		if m.get_string(1) != "":
+			kv[m.get_string(1)] = m.get_string(2)
+			continue
+		var tok := m.get_string(3) if m.get_string(3) != "" else m.get_string(4)
+		if m.get_string(3) == "" and tok.find("=") > 0:
 			var k := tok.substr(0, tok.find("="))
 			kv[k] = tok.substr(tok.find("=") + 1)
 		else:
