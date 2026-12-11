@@ -6,6 +6,8 @@ const VW := 320.0
 const VH := 180.0
 const STORY_PATH := "res://story/her_favorite.story"
 const SAVE_PATH := "user://progress.cfg"
+const SETTINGS_PATH := "user://settings.cfg"
+const TEXT_SPEEDS := [["slow", 0.6], ["normal", 1.0], ["fast", 1.8], ["instant", 999.0]]
 const CPS := 42.0  # typewriter characters per second
 
 const NAME_COLORS := {
@@ -82,9 +84,49 @@ var say_token := 0
 var choice_result := -1
 var breathing := false
 var breath_count := 0
-# --auto: plays itself (for recording/testing).  --chapter=N  --shots=DIR
+# --auto: plays itself (for recording/testing).  --chapter=N  --shots=DIR  --every=S  --speed=X  --one
 var auto := false
+# remembered choices and things seen; they colour later scenes
+var flags := {}
+var picks := {}  # choice pc -> option picked, so a resumed scene replays the same path
+var sub_depth := 0  # >0 while running an explore spot
+var log_lines: Array = []
+var settings := {"speed": 1, "volume": 8, "shake": true, "auto_read": false, "fullscreen": false, "voices": true}
+var step_mat := "stone"
+var rim := [Color("ff9a4a"), -1.0, 0.0]  # colour, side the light comes from, amount
+const RIM_BY_BG := {  # background -> [colour, side, amount]
+	"inn_common": ["ffa050", -1.0, 0.85], "inn_bath": ["ffc070", 1.0, 0.7], "inn_room": ["ff8a40", 1.0, 0.7],
+	"cave": ["ff9a4a", -1.0, 0.8], "cave_door": ["ff9a4a", -1.0, 0.8], "storm": ["c8d4f0", 1.0, 0.45],
+	"road": ["b8c4dc", 1.0, 0.35], "pass": ["b8c4dc", 1.0, 0.4], "inn_ext": ["ffd08a", 1.0, 0.5],
+	"manor_ext": ["ff8a4a", -1.0, 0.45], "manor_hall": ["ff8a4a", 1.0, 0.75], "small_hall": ["ff9a4a", 1.0, 0.8],
+	"stairs": ["ff7a3a", 1.0, 0.5], "red_room": ["ff5a3a", -1.0, 0.85], "courtyard": ["c8d4f0", 1.0, 0.35],
+	"manor_bath": ["ff7a4a", 1.0, 0.6], "guardroom": ["ffa060", 1.0, 0.55], "cellar": ["ff9a5a", 1.0, 0.5],
+	"hill": ["ff6a3a", -1.0, 0.6], "street": ["ff6a3a", 1.0, 0.75], "throne_hall": ["ffb070", 1.0, 0.6],
+	"throne_bound": ["e8f0ff", 1.0, 0.9], "hall_wide": ["e8f0ff", 1.0, 0.6], "manor_dark": ["8a9ac8", 1.0, 0.35],
+	"crypt": ["c8c0b0", -1.0, 0.3], "carriage_in": ["ffb060", -1.0, 0.6],
+}
+const NO_SHADOW := ["carriage", "chain", "vola_tub", "tobin_hang", "iron_servant"]
+var rim_shader: Shader
+var cg_layer: CanvasLayer
+var cg_sprite: Sprite2D
+var shadow_tex: Texture2D
+const STEP_BY_BG := {
+	"storm": "snow", "road": "snow", "pass": "snow", "manor_ext": "snow", "courtyard": "snow", "hill": "snow",
+	"inn_ext": "snow", "cave": "stone", "inn": "wood", "carriage_in": "carpet", "dream": "", "lirren": "",
+	"chest": "", "cg_": "", "black": "", "white": "", "street": "stone", "red_room": "carpet",
+}
+const VOICES := {  # speaker -> [pitch Hz, breathiness]
+	"Vola": [172.0, 0.9], "Tobin": [138.0, 0.3], "Holt": [104.0, 0.4], "Aldric": [92.0, 0.6],
+	"King": [128.0, 0.3], "Bett": [236.0, 0.3], "Innkeeper": [114.0, 0.3], "Steward": [62.0, 0.2],
+	"Pell": [132.0, 0.3], "Drover": [108.0, 0.3], "Old man": [98.0, 0.8],
+}
+var paused := false
+var box_tween: Tween
+var pause_root: Control
+var resume_fade := false
 var shot_dir := ""
+var one_chapter := false  # --one: stop at the next chapter card (testing)
+var _chapters_seen := 0
 var shot_every := 2.0
 var _shot_t := 0.0
 var _shot_n := 0
@@ -95,11 +137,18 @@ func _ready() -> void:
 	_setup_input()
 	font = load("res://assets/fonts/VT323-Regular.ttf")
 	title_font = load("res://assets/fonts/Jacquard12-Regular.ttf")
+	rim_shader = load("res://shaders/rim.gdshader")
+	shadow_tex = load("res://assets/fx/shadow.png")
 	_build_world()
 	_build_overlay()
 	_build_ui()
 	amb = preload("res://scripts/ambience.gd").new()
+	amb.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(amb)
+	var pc_node: Node = preload("res://scripts/pause_ctl.gd").new()
+	pc_node.main = self
+	add_child(pc_node)
+	_load_settings()
 	var parsed := StoryParser.parse(FileAccess.get_file_as_string(STORY_PATH))
 	cmds = parsed["cmds"]
 	chapters = parsed["chapters"]
@@ -120,6 +169,10 @@ func _ready() -> void:
 		elif ua.begins_with("--chapter="):
 			auto = true
 			start_chapter = int(ua.substr(10))
+		elif ua == "--one":
+			one_chapter = true
+		elif ua.begins_with("--speed="):
+			Engine.time_scale = float(ua.substr(8))
 		elif ua == "--title":
 			title_only = true
 	if start_chapter >= 0:
@@ -139,6 +192,7 @@ func _setup_input() -> void:
 	_bind("walk_right", [KEY_D, KEY_RIGHT], false)
 	_bind("skip", [KEY_CTRL], false)
 	_bind("menu", [KEY_ESCAPE], false)
+	_bind("log", [KEY_L, KEY_TAB], false)
 
 
 func _bind(action: String, keys: Array, mouse: bool) -> void:
@@ -157,9 +211,6 @@ func _bind(action: String, keys: Array, mouse: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_pressed() and not event.is_echo() and (event is InputEventKey or event is InputEventMouseButton):
 		any_key_flag = true
-	if event.is_action_pressed("menu") and mode != "title" and mode != "boot":
-		_to_title()
-		return
 	if mode == "choice" or mode == "title":
 		return
 	if event.is_action_pressed("interact"):
@@ -192,6 +243,9 @@ func _build_world() -> void:
 	cam.position = cam_base
 	world.add_child(cam)
 	cam.make_current()
+	cg_layer = CanvasLayer.new()
+	cg_layer.layer = 1
+	add_child(cg_layer)
 	weather = CanvasLayer.new()
 	weather.layer = 2
 	add_child(weather)
@@ -216,6 +270,9 @@ func _build_overlay() -> void:
 	flash_rect = _rect(Color(1, 1, 1, 0))
 	overlay.add_child(flash_rect)
 	fade_rect = _rect(Color(0, 0, 0, 1))
+	var fm := ShaderMaterial.new()
+	fm.shader = load("res://shaders/dither_fade.gdshader")
+	fade_rect.material = fm
 	overlay.add_child(fade_rect)
 	big_label = RichTextLabel.new()
 	big_label.bbcode_enabled = true
@@ -321,6 +378,12 @@ func _build_ui() -> void:
 	prompt_label.position = Vector2(0, 104)
 	prompt_label.size = Vector2(VW, 12)
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	var pst := _panel_style(Color(0.03, 0.01, 0.02, 0.72), Color(0, 0, 0, 0))
+	pst.set_content_margin_all(1)
+	pst.content_margin_left = 6
+	pst.content_margin_right = 6
+	prompt_label.add_theme_stylebox_override("normal", pst)
 	prompt_label.visible = false
 	ui.add_child(prompt_label)
 	meter_bg = ColorRect.new()
@@ -360,10 +423,238 @@ func _process(delta: float) -> void:
 			g.modulate.a = base * f
 			var sc: float = g.get_meta("scale")
 			g.scale = Vector2.ONE * sc * (0.97 + 0.03 * sin(_t * 7.0 + g.position.y))
+	# idle breathing: a one-pixel rise every few seconds, each actor on its own clock
+	for s in actors.values():
+		if not is_instance_valid(s) or not s.has_meta("base_oy"):
+			continue
+		if s.material is ShaderMaterial:
+			var sm: ShaderMaterial = s.material
+			sm.set_shader_parameter("rim_color", rim[0])
+			sm.set_shader_parameter("rim_dir", rim[1])
+			sm.set_shader_parameter("rim_amount", rim[2])
+			sm.set_shader_parameter("flip", -1.0 if s.flip_h else 1.0)
+		var oy: float = s.get_meta("base_oy")
+		if s.frame == 0 and not s.has_meta("still"):
+			var ph := float(s.get_instance_id() % 97) / 97.0
+			oy -= 1.0 if fmod(_t * 0.31 + ph, 1.0) < 0.42 else 0.0
+		s.offset.y = oy
 	if indicator.visible:
 		indicator.modulate.a = 0.5 + 0.5 * sin(_t * 6.0)
 	if prompt_label.visible:
-		prompt_label.modulate.a = 0.6 + 0.4 * sin(_t * 4.0)
+		prompt_label.modulate.a = 0.75 + 0.25 * sin(_t * 4.0)
+		var pw := font.get_string_size(prompt_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 14
+		prompt_label.size = Vector2(pw, 12)
+		prompt_label.position.x = round((VW - pw) / 2)
+
+
+# -------------------------------------------------------------- settings
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS_PATH) == OK:
+		for k in settings.keys():
+			settings[k] = cf.get_value("settings", k, settings[k])
+	_apply_settings()
+
+
+func _save_settings() -> void:
+	var cf := ConfigFile.new()
+	for k in settings.keys():
+		cf.set_value("settings", k, settings[k])
+	cf.save(SETTINGS_PATH)
+	_apply_settings()
+
+
+func _apply_settings() -> void:
+	var v: float = settings["volume"] / 10.0
+	AudioServer.set_bus_volume_db(0, linear_to_db(max(v, 0.0001)))
+	AudioServer.set_bus_mute(0, v <= 0.0)
+	if DisplayServer.get_name() != "headless":
+		var want_fs: bool = settings["fullscreen"]
+		var is_fs := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
+		if want_fs != is_fs:
+			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if want_fs else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+func _shake(amt: float, time: float) -> void:
+	if settings["shake"]:
+		shake_amt = amt
+		shake_time = time
+
+
+# ------------------------------------------------------------ pause menu
+func toggle_pause(page: String = "main") -> void:
+	if mode == "boot":
+		return
+	if mode == "title":
+		return
+	if paused:
+		_close_pause()
+	else:
+		_open_pause(page)
+
+
+func _open_pause(page: String) -> void:
+	paused = true
+	get_tree().paused = true
+	pause_root = Control.new()
+	pause_root.process_mode = Node.PROCESS_MODE_ALWAYS
+	pause_root.size = Vector2(VW, VH)
+	ui.add_child(pause_root)
+	var dim := _rect(Color(0.02, 0.0, 0.01, 0.78))
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	pause_root.add_child(dim)
+	amb.sfx("tick")
+	if page == "log":
+		_pause_log()
+	else:
+		_pause_main()
+
+
+func _close_pause() -> void:
+	amb.sfx("tick")
+	if pause_root:
+		pause_root.queue_free()
+		pause_root = null
+	paused = false
+	get_tree().paused = false
+	# swallow the key that closed the menu
+	adv_flag = false
+	interact_flag = false
+	any_key_flag = false
+
+
+func _pause_clear() -> void:
+	for c in pause_root.get_children():
+		if c is ColorRect:
+			continue
+		c.queue_free()
+
+
+func _pause_main() -> void:
+	_pause_clear()
+	var t := Label.new()
+	t.add_theme_font_override("font", title_font)
+	t.add_theme_font_size_override("font_size", 24)
+	t.add_theme_color_override("font_color", Color("e8dcd8"))
+	t.text = "Paused"
+	t.position = Vector2(22, 22)
+	pause_root.add_child(t)
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(24, 58)
+	vb.add_theme_constant_override("separation", 1)
+	pause_root.add_child(vb)
+	var items := [["Resume", _close_pause], ["Log", _pause_log], ["Settings", _pause_settings.bind(_pause_main)],
+		["Title", func(): _close_pause(); _to_title()], ["Leave", func(): get_tree().quit()]]
+	for it in items:
+		var b := _menu_button(it[0])
+		b.pressed.connect(it[1])
+		vb.add_child(b)
+	vb.get_child(0).grab_focus()
+	if not chapters.is_empty():
+		var where := _label(10, Color(1, 1, 1, 0.35))
+		where.text = _current_chapter_name()
+		where.position = Vector2(24, 160)
+		pause_root.add_child(where)
+
+
+func _current_chapter_name() -> String:
+	var name := ""
+	for ch in chapters:
+		if ch["index"] < pc:
+			name = ch["num"] + (": " + ch["title"] if ch["title"] != "" else "")
+	return name
+
+
+func _pause_log() -> void:
+	_pause_clear()
+	var sc := ScrollContainer.new()
+	sc.position = Vector2(16, 8)
+	sc.size = Vector2(VW - 32, 150)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	pause_root.add_child(sc)
+	var rt := RichTextLabel.new()
+	rt.bbcode_enabled = true
+	rt.fit_content = true
+	rt.scroll_active = false
+	rt.custom_minimum_size = Vector2(VW - 40, 10)
+	rt.add_theme_font_override("normal_font", font)
+	rt.add_theme_font_override("italics_font", font)
+	rt.add_theme_font_size_override("normal_font_size", 10)
+	rt.add_theme_font_size_override("italics_font_size", 10)
+	rt.add_theme_constant_override("line_separation", -1)
+	var txt := ""
+	for l in log_lines:
+		txt += l + "\n"
+	rt.text = txt if txt != "" else "[color=#776]( nothing yet )[/color]"
+	sc.add_child(rt)
+	var back := _menu_button("Back")
+	back.position = Vector2(16, 164)
+	back.pressed.connect(_pause_main)
+	pause_root.add_child(back)
+	back.grab_focus()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if is_instance_valid(sc):
+		sc.scroll_vertical = int(sc.get_v_scroll_bar().max_value)
+
+
+func _pause_settings(back_to: Callable) -> void:
+	if pause_root:
+		_pause_clear()
+	var host: Control = pause_root if pause_root else menu_root
+	if host == menu_root:
+		for c in menu_root.get_children():
+			c.queue_free()
+	var t := _label(10, Color("ff5a4a"))
+	t.text = "settings"
+	t.position = Vector2(24, 30)
+	host.add_child(t)
+	var vb := VBoxContainer.new()
+	vb.position = Vector2(24, 48)
+	vb.add_theme_constant_override("separation", 1)
+	host.add_child(vb)
+	var rows := []
+	var refresh := func():
+		rows[0].text = "Text speed      < %s >" % TEXT_SPEEDS[settings["speed"]][0]
+		rows[1].text = "Volume          < %s >" % ("|".repeat(settings["volume"]) + ".".repeat(10 - settings["volume"]))
+		rows[2].text = "Auto-read       < %s >" % ("on" if settings["auto_read"] else "off")
+		rows[3].text = "Screen shake    < %s >" % ("on" if settings["shake"] else "off")
+		rows[4].text = "Fullscreen      < %s >" % ("on" if settings["fullscreen"] else "off")
+		rows[5].text = "Voices          < %s >" % ("on" if settings["voices"] else "off")
+	var change := func(i: int, d: int):
+		match i:
+			0: settings["speed"] = clampi(settings["speed"] + d, 0, TEXT_SPEEDS.size() - 1)
+			1: settings["volume"] = clampi(settings["volume"] + d, 0, 10)
+			2: settings["auto_read"] = not settings["auto_read"]
+			3: settings["shake"] = not settings["shake"]
+			4: settings["fullscreen"] = not settings["fullscreen"]
+			5: settings["voices"] = not settings["voices"]
+		_save_settings()
+		amb.sfx("tick")
+		refresh.call()
+	for i in 6:
+		var b := _menu_button("")
+		b.custom_minimum_size = Vector2(160, 11)
+		var idx := i
+		b.pressed.connect(func(): change.call(idx, 1))
+		b.gui_input.connect(func(e: InputEvent):
+			if e.is_action_pressed("walk_left"):
+				change.call(idx, -1)
+				b.accept_event()
+			elif e.is_action_pressed("walk_right"):
+				change.call(idx, 1)
+				b.accept_event())
+		vb.add_child(b)
+		rows.append(b)
+	refresh.call()
+	var back := _menu_button("Back")
+	back.pressed.connect(back_to)
+	vb.add_child(back)
+	rows[0].grab_focus()
+	var help := _label(10, Color(1, 1, 1, 0.35))
+	help.text = "A D / arrows / click to change"
+	help.position = Vector2(24, 140)
+	host.add_child(help)
 
 
 # ------------------------------------------------------------ boot/menus
@@ -383,7 +674,7 @@ func _show_warning() -> void:
 	tw.tween_property(l, "modulate:a", 1.0, 1.5)
 	any_key_flag = false
 	while not any_key_flag:
-		await get_tree().process_frame
+		await _frame()
 	var tw2 := create_tween()
 	tw2.tween_property(l, "modulate:a", 0.0, 0.8)
 	await tw2.finished
@@ -415,6 +706,11 @@ func _show_title() -> void:
 	g.z_index = 4
 	var tw := create_tween()
 	tw.tween_property(fade_rect, "color:a", 0.0, 2.0)
+	amb.set_layer("theme", 0.55, 4.0)
+	_title_menu()
+
+
+func _title_menu() -> void:
 	if menu_root:
 		menu_root.queue_free()
 	menu_root = Control.new()
@@ -438,21 +734,32 @@ func _show_title() -> void:
 	vb.position = Vector2(22, 84)
 	vb.add_theme_constant_override("separation", 1)
 	menu_root.add_child(vb)
-	var begin := _menu_button("Begin")
-	begin.pressed.connect(func(): _start_at(0))
-	vb.add_child(begin)
-	if unlocked > 1:
-		var cont := _menu_button("Chapters")
-		cont.pressed.connect(_show_chapters)
+	var first: Button = null
+	if _has_checkpoint():
+		var cont := _menu_button("Continue")
+		cont.pressed.connect(_continue)
 		vb.add_child(cont)
+		first = cont
+	var begin := _menu_button("Begin" if first == null else "Begin again")
+	begin.pressed.connect(_begin_new)
+	vb.add_child(begin)
+	if first == null:
+		first = begin
+	if unlocked > 1:
+		var chs := _menu_button("Chapters")
+		chs.pressed.connect(_show_chapters)
+		vb.add_child(chs)
+	var sett := _menu_button("Settings")
+	sett.pressed.connect(_pause_settings.bind(_title_menu))
+	vb.add_child(sett)
 	var quit := _menu_button("Leave")
 	quit.pressed.connect(func(): get_tree().quit())
 	vb.add_child(quit)
 	var help := _label(10, Color(1, 1, 1, 0.35))
-	help.text = "space / click: continue    A D: walk    E: act    ctrl: hurry    esc: title"
+	help.text = "space: continue   A D: walk   E: act   ctrl: hurry   L: log   esc: menu"
 	help.position = Vector2(8, 166)
 	menu_root.add_child(help)
-	begin.grab_focus()
+	first.grab_focus()
 
 
 func _menu_button(text: String) -> Button:
@@ -489,22 +796,24 @@ func _show_chapters() -> void:
 			b.text = "- - -"
 			b.focus_mode = Control.FOCUS_NONE
 		else:
-			var idx: int = ch["index"]
-			b.pressed.connect(func(): _start_at(idx))
+			var ci: int = i
+			b.pressed.connect(func(): _begin_chapter(ci))
 			if first == null:
 				first = b
 		vb.add_child(b)
 	var back := _menu_button("Back")
-	back.pressed.connect(_show_title)
+	back.pressed.connect(_title_menu)
 	vb.add_child(back)
 	if first:
 		first.grab_focus()
 
 
-func _start_at(index: int) -> void:
+func _start_at(index: int, resume := false) -> void:
 	if menu_root:
 		menu_root.queue_free()
 		menu_root = null
+	amb.sfx("select")
+	mode = "starting"
 	var tw := create_tween()
 	tw.tween_property(fade_rect, "color:a", 1.0, 1.0)
 	await tw.finished
@@ -512,10 +821,157 @@ func _start_at(index: int) -> void:
 	_clear_fx()
 	amb.all_off(0.8)
 	tint.color = Color.WHITE
+	vignette.modulate.a = 0.6
+	marks.visible = false
+	portrait_defaults.clear()
+	resume_fade = false
+	if resume:
+		_replay(index)
 	pc = index
 	mode = "play"
 	run_id += 1
 	_run(run_id)
+
+
+func _begin_new() -> void:
+	flags = {}
+	picks = {}
+	log_lines.clear()
+	_start_at(0)
+
+
+func _begin_chapter(i: int) -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	flags = cf.get_value("chflags", str(i), {}).duplicate()
+	picks = {}
+	log_lines.clear()
+	_start_at(chapters[i]["index"])
+
+
+func _continue() -> void:
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	flags = cf.get_value("checkpoint", "flags", {}).duplicate()
+	picks = cf.get_value("checkpoint", "picks", {}).duplicate()
+	log_lines.clear()
+	_start_at(int(cf.get_value("checkpoint", "pc", 0)), true)
+
+
+func _has_checkpoint() -> bool:
+	var cf := ConfigFile.new()
+	return cf.load(SAVE_PATH) == OK and cf.has_section_key("checkpoint", "pc")
+
+
+## Rebuild the mood (sound, light, weather, faces) of the chapter up to a
+## checkpoint, instantly, by walking the script from the chapter's start.
+func _replay(to_pc: int) -> void:
+	var from := 0
+	for ch in chapters:
+		if ch["index"] <= to_pc:
+			from = ch["index"]
+	var rpc := from
+	var fade_a := 1.0
+	var steps := 0
+	while rpc < to_pc and steps < 5000:
+		steps += 1
+		var c: Dictionary = cmds[rpc]
+		rpc += 1
+		var a: Array = c.get("args", [])
+		match c["t"]:
+			"goto":
+				rpc = c["target"]
+			"if":
+				if not _cond(c["cond"]):
+					rpc = c["target"]
+			"choice":
+				var pick: int = picks.get(rpc - 1, -1)
+				if pick < 0:
+					for i in c["opts"].size():
+						if not c["opts"][i]["disabled"]:
+							pick = i
+							break
+				rpc = c["opts"][pick]["target"]
+			"explore":
+				rpc = c["end"]
+			"walk":
+				for e in c["events"]:
+					for ec in e["cmds"]:
+						_replay_state(ec)
+			"fade":
+				fade_a = 1.0 if a[0] == "out" else 0.0
+			_:
+				_replay_state(c)
+	fade_rect.color = Color(0, 0, 0, 1)
+	resume_fade = fade_a < 0.5
+
+
+func _replay_state(c: Dictionary) -> void:
+	var a: Array = c.get("args", [])
+	match c["t"]:
+		"amb":
+			if a[0] == "off":
+				amb.all_off(0.5)
+			else:
+				amb.set_layer(a[0], float(a[1]), 1.0)
+		"bpm":
+			amb.heart_bpm = float(a[0])
+		"tint":
+			tint.color = Color(a[0])
+		"vignette":
+			vignette.modulate.a = float(a[0])
+		"portrait":
+			portrait_defaults[a[0]] = a[1]
+		"fx":
+			if a[0] == "none":
+				_clear_fx()
+			else:
+				_set_fx(a[0], float(a[1]) if a.size() > 1 else 1.0)
+		"marks":
+			match a[0]:
+				"show":
+					marks.visible = true
+					marks.progress = float(a[1]) if a.size() > 1 else 0.0
+				"draw":
+					marks.progress = float(a[1])
+				"glow":
+					marks.glow = float(a[1])
+				"hide":
+					marks.visible = false
+		"chapter":
+			tint.color = Color.WHITE
+			marks.visible = false
+			_clear_fx()
+			amb.all_off(0.3)
+
+
+func _checkpoint(at: int) -> void:
+	if auto or sub_depth > 0 or shot_dir != "":
+		return
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
+	cf.set_value("checkpoint", "pc", at)
+	cf.set_value("checkpoint", "flags", flags.duplicate())
+	cf.set_value("checkpoint", "picks", picks.duplicate())
+	cf.save(SAVE_PATH)
+
+
+func _cond(expr: String) -> bool:
+	expr = expr.strip_edges()
+	if expr.begins_with("!"):
+		return not _cond(expr.substr(1))
+	for op in [">=", "<=", "==", ">", "<"]:
+		var i := expr.find(op)
+		if i > 0:
+			var v := float(flags.get(expr.substr(0, i).strip_edges(), 0))
+			var w := float(expr.substr(i + op.length()).strip_edges())
+			match op:
+				">=": return v >= w
+				"<=": return v <= w
+				"==": return v == w
+				">": return v > w
+				"<": return v < w
+	return float(flags.get(expr, 0)) != 0.0
 
 
 func _to_title() -> void:
@@ -540,25 +996,69 @@ func _load_progress() -> void:
 
 
 func _save_progress(ch_index: int) -> void:
+	if auto or shot_dir != "":
+		return
+	var cf := ConfigFile.new()
+	cf.load(SAVE_PATH)
 	if ch_index + 1 > unlocked:
 		unlocked = ch_index + 1
-		var cf := ConfigFile.new()
-		cf.set_value("progress", "unlocked", unlocked)
-		cf.save(SAVE_PATH)
+	cf.set_value("progress", "unlocked", unlocked)
+	cf.set_value("chflags", str(ch_index), flags.duplicate())
+	cf.save(SAVE_PATH)
 
 
 # --------------------------------------------------------------- runner
 func _run(my_id: int) -> void:
+	var first := true
 	while pc < cmds.size() and my_id == run_id:
 		var c: Dictionary = cmds[pc]
 		pc += 1
 		await _exec(c, my_id)
+		if first:
+			first = false
+			if resume_fade and fade_rect.color.a > 0.5:
+				create_tween().tween_property(fade_rect, "color:a", 0.0, 1.2)
+			resume_fade = false
 	if my_id == run_id and mode == "play":
 		_show_title()
 
 
 func _alive(my_id: int) -> bool:
 	return my_id == run_id
+
+
+## Set a walk-cycle frame; a foot coming down makes a sound.
+func _step_frame(s: Sprite2D, f: int) -> void:
+	if f != s.frame and (f == 1 or f == 3) and step_mat != "" and s.is_inside_tree():
+		var sx := s.global_position.x - cam.position.x + VW / 2
+		if sx > -20 and sx < VW + 20:
+			amb.step(step_mat)
+	s.frame = f
+
+
+func _rim_for(bg_name: String) -> void:
+	rim = [Color("ffffff"), 1.0, 0.0]
+	for k in RIM_BY_BG.keys():
+		if bg_name.begins_with(k):
+			var v: Array = RIM_BY_BG[k]
+			rim = [Color(v[0]), v[1], v[2]]
+			return
+
+
+func _step_for(bg_name: String) -> void:
+	_rim_for(bg_name)
+	step_mat = "stone"
+	for k in STEP_BY_BG.keys():
+		if bg_name.begins_with(k):
+			step_mat = STEP_BY_BG[k]
+			return
+
+
+## One frame; holds while the pause menu is open.
+func _frame() -> void:
+	await get_tree().process_frame
+	while paused:
+		await get_tree().process_frame
 
 
 func _exec(c: Dictionary, my_id: int) -> void:
@@ -575,10 +1075,15 @@ func _exec(c: Dictionary, my_id: int) -> void:
 		"goto":
 			pc = c["target"]
 		"chapter":
+			if one_chapter and _chapters_seen > 0:
+				get_tree().quit()
+				return
+			_chapters_seen += 1
 			await _chapter(c, my_id)
 		"bg":
 			_hide_box()
 			if not kv.has("keep"):
+				_checkpoint(pc - 1)
 				_clear_stage()
 			var fade := float(kv.get("fade", "0.8"))
 			if a.size() > 1:
@@ -652,8 +1157,7 @@ func _exec(c: Dictionary, my_id: int) -> void:
 		"vignette":
 			create_tween().tween_property(vignette, "modulate:a", float(a[0]), float(a[1]) if a.size() > 1 else 0.8)
 		"shake":
-			shake_amt = float(a[0])
-			shake_time = float(a[1]) if a.size() > 1 else 0.5
+			_shake(float(a[0]), float(a[1]) if a.size() > 1 else 0.5)
 		"flash":
 			flash_rect.color = Color(a[0])
 			flash_rect.color.a = float(kv.get("a", "0.85"))
@@ -683,9 +1187,35 @@ func _exec(c: Dictionary, my_id: int) -> void:
 		"still":
 			await _still(float(a[0]), " ".join(a.slice(1)), my_id)
 		"walk":
+			_checkpoint(pc - 1)
 			await _walk(c, my_id)
+		"explore":
+			await _explore(c, my_id)
+		"spot_return":
+			pass
+		"if":
+			if not _cond(c["cond"]):
+				pc = c["target"]
+		"set":
+			flags[a[0]] = float(a[1]) if a.size() > 1 else 1.0
+		"add":
+			flags[a[0]] = float(flags.get(a[0], 0)) + (float(a[1]) if a.size() > 1 else 1.0)
 		"marks":
 			await _marks(a, my_id)
+		"cg":
+			await _cg(a[0], float(a[1]) if a.size() > 1 else 1.0, float(kv.get("pan", "0")))
+		"steps":
+			step_mat = "" if a[0] == "none" else a[0]
+		"rim":
+			if a[0] == "off":
+				rim[2] = 0.0
+			else:
+				rim = [Color(a[0]), -1.0 if a.size() > 1 and a[1] == "left" else 1.0, float(a[2]) if a.size() > 2 else 0.7]
+		"pan":
+			var tw6 := create_tween()
+			tw6.tween_property(cam, "position:x", float(a[0]), float(a[1]) if a.size() > 1 else 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			if kv.has("wait"):
+				await tw6.finished
 		"breaths":
 			if a[0] == "off":
 				breathing = false
@@ -719,8 +1249,15 @@ func _say(c: Dictionary, blocking: bool, my_id: int) -> void:
 	var tok := say_token
 	var who: String = c["who"]
 	var mood: String = c["mood"]
+	if box_tween:
+		box_tween.kill()
+	if not box.visible:
+		box.modulate.a = 0.0
 	box.visible = true
-	box.modulate.a = 1.0
+	if box.modulate.a < 1.0:
+		box_tween = create_tween()
+		box_tween.tween_property(box, "modulate:a", 1.0, 0.18 * (1.0 - box.modulate.a))
+	_log(c)
 	var pkey := ""
 	if who != "":
 		pkey = portrait_defaults.get(who, PORTRAIT_KEYS.get(who, ""))
@@ -733,6 +1270,13 @@ func _say(c: Dictionary, blocking: bool, my_id: int) -> void:
 		var fallback: String = portrait_defaults.get(who, PORTRAIT_KEYS[who])
 		if ResourceLoader.exists("res://assets/portraits/%s.png" % fallback):
 			tex = load("res://assets/portraits/%s.png" % fallback)
+	if tex != portrait.texture and tex != null:
+		# a new face: let it arrive rather than pop
+		portrait.position.x = -4
+		portrait.modulate.a = 0.0
+		var pt := create_tween().set_parallel()
+		pt.tween_property(portrait, "position:x", 1.0, 0.22).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		pt.tween_property(portrait, "modulate:a", 1.0, 0.22)
 	portrait.texture = tex
 	portrait.visible = tex != null
 	var x0 := 54.0 if tex else 8.0
@@ -753,14 +1297,21 @@ func _say(c: Dictionary, blocking: bool, my_id: int) -> void:
 	typing = true
 	var shown := 0.0
 	while typing and shown < total and tok == say_token and _alive(my_id):
-		await get_tree().process_frame
-		var speed := CPS * (6.0 if Input.is_action_pressed("skip") else 1.0)
+		await _frame()
+		var speed: float = CPS * TEXT_SPEEDS[settings["speed"]][1] * (6.0 if Input.is_action_pressed("skip") else 1.0)
 		var ch_before := int(shown)
 		shown += get_process_delta_time() * speed
 		# linger on punctuation
 		var plain := text_label.get_parsed_text()
 		if ch_before < plain.length() and ".,;:!?—".contains(plain[ch_before]) and not Input.is_action_pressed("skip"):
 			shown -= get_process_delta_time() * speed * 0.6
+		if int(shown) != ch_before and settings["voices"] and c["kind"] == "say" and VOICES.has(who):
+			var plain2 := text_label.get_parsed_text()
+			var ci: int = int(shown) - 1
+			if ci >= 0 and ci < plain2.length() and ci % 3 == 0 and plain2[ci] != " ":
+				var vo: Array = VOICES[who]
+				var q := 1.0 + (0.12 if plain2.find("?", ci) >= 0 and plain2.find("?", ci) < ci + 8 else 0.0)
+				amb.voice(vo[0] * q, plain2.unicode_at(ci), vo[1])
 		text_label.visible_characters = int(shown)
 	if tok != say_token:
 		return
@@ -777,10 +1328,13 @@ func _wait_advance(my_id: int) -> void:
 	adv_flag = false
 	var held := 0.0
 	var auto_t := 0.0
+	var read_time := 1.4 + text_label.get_total_character_count() * 0.045
 	while not adv_flag and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		auto_t += get_process_delta_time()
 		if auto and auto_t > 1.6:
+			break
+		if settings["auto_read"] and box.visible and auto_t > read_time:
 			break
 		if Input.is_action_pressed("skip"):
 			held += get_process_delta_time()
@@ -788,18 +1342,44 @@ func _wait_advance(my_id: int) -> void:
 				break
 	waiting = false
 	indicator.visible = false
+	if adv_flag:
+		amb.sfx("tick")
 
 
 func _hide_box() -> void:
-	box.visible = false
 	name_tab.visible = false
 	indicator.visible = false
+	if not box.visible:
+		return
+	if box_tween:
+		box_tween.kill()
+	box_tween = create_tween()
+	box_tween.tween_property(box, "modulate:a", 0.0, 0.15)
+	box_tween.tween_callback(func(): box.visible = false)
+
+
+func _log(c: Dictionary) -> void:
+	var t: String = c["text"]
+	var line := ""
+	match c["kind"]:
+		"thought":
+			line = "[color=#ff8a7a][i]" + t + "[/i][/color]"
+		"narr":
+			line = "[color=#a89c94]" + t + "[/color]"
+		_:
+			var col: Color = NAME_COLORS.get(c["who"], Color("c8c0b8"))
+			line = "[color=#%s]%s[/color]  [color=#f2ece8]%s[/color]" % [col.to_html(false), c["who"], t]
+	if not log_lines.is_empty() and log_lines.back() == line:
+		return
+	log_lines.append(line)
+	if log_lines.size() > 250:
+		log_lines.pop_front()
 
 
 func _sleep(sec: float, my_id: int) -> void:
 	var t := 0.0
 	while t < sec and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		t += get_process_delta_time() * (5.0 if Input.is_action_pressed("skip") else 1.0)
 
 
@@ -828,7 +1408,7 @@ func _whisper(text: String) -> void:
 	l.add_theme_font_size_override("normal_font_size", 16 + randi() % 10)
 	l.text = "[shake rate=12 level=6][color=#ff3a2a]" + text + "[/color][/shake]"
 	l.size = Vector2(160, 30)
-	l.position = Vector2(randf_range(10, VW - 120), randf_range(8, 100))
+	l.position = Vector2(randf_range(10, VW - 120), randf_range(58, 116))
 	l.modulate.a = 0
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	whisper_root.add_child(l)
@@ -843,6 +1423,7 @@ func _chapter(c: Dictionary, my_id: int) -> void:
 	for i in chapters.size():
 		if chapters[i]["index"] == pc - 1:
 			_save_progress(i)
+	_checkpoint(pc - 1)
 	_hide_box()
 	_clear_fx()
 	amb.all_off(1.5)
@@ -868,23 +1449,33 @@ func _chapter(c: Dictionary, my_id: int) -> void:
 	ttl.size = Vector2(VW, 30)
 	ttl.position = Vector2(0, 80)
 	ttl.modulate.a = 0
+	var rule := ColorRect.new()
+	rule.color = Color("8a1a1a")
+	rule.position = Vector2(VW / 2, 112)
+	rule.size = Vector2(0, 1)
 	ui.add_child(num)
 	ui.add_child(ttl)
+	ui.add_child(rule)
 	amb.sfx("bell")
 	var t2 := create_tween().set_parallel()
 	t2.tween_property(num, "modulate:a", 1.0, 1.0)
 	t2.tween_property(ttl, "modulate:a", 1.0, 1.6)
+	t2.tween_property(rule, "size:x", 90.0, 2.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	t2.tween_property(rule, "position:x", VW / 2 - 45, 2.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 	await _sleep(3.2, my_id)
 	var t3 := create_tween().set_parallel()
 	t3.tween_property(num, "modulate:a", 0.0, 0.8)
 	t3.tween_property(ttl, "modulate:a", 0.0, 0.8)
+	t3.tween_property(rule, "modulate:a", 0.0, 0.8)
 	await t3.finished
 	num.queue_free()
 	ttl.queue_free()
+	rule.queue_free()
 
 
 # --------------------------------------------------------------- stage
 func _set_bg(name: String, fade: float) -> void:
+	_step_for(name)
 	var tex: Texture2D = load("res://assets/bg/%s.png" % name)
 	var s := Sprite2D.new()
 	s.texture = tex
@@ -906,6 +1497,8 @@ func _set_bg(name: String, fade: float) -> void:
 
 
 func _set_layers(layers: Array) -> void:
+	if not layers.is_empty():
+		_step_for(String(layers.back()[0]))
 	for o in bg_root.get_children():
 		o.queue_free()
 	for l in layers:
@@ -928,7 +1521,38 @@ func _update_parallax() -> void:
 			s.position.x = left * (1.0 - float(s.get_meta("factor")))
 
 
+## A full-screen illustration over the stage (the stage stays underneath).
+## pan: seconds to drift across a picture wider than the screen.
+func _cg(name: String, fade: float, pan: float) -> void:
+	_hide_box()
+	var old := cg_sprite
+	cg_sprite = null
+	if name != "off":
+		var s := Sprite2D.new()
+		s.texture = load("res://assets/bg/%s.png" % name)
+		s.centered = false
+		s.modulate.a = 0.0
+		cg_layer.add_child(s)
+		cg_sprite = s
+		var tw := create_tween()
+		tw.tween_property(s, "modulate:a", 1.0, max(fade, 0.01))
+		if pan > 0 and s.texture.get_width() > VW:
+			create_tween().tween_property(s, "position:x", -(s.texture.get_width() - VW), pan).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if fade_rect.color.a > 0.5:
+			create_tween().tween_property(fade_rect, "color:a", 0.0, max(fade, 0.6))
+		await tw.finished
+	if old:
+		var tw2 := create_tween()
+		tw2.tween_property(old, "modulate:a", 0.0, max(fade, 0.01) if name == "off" else 0.01)
+		tw2.tween_callback(old.queue_free)
+		if name == "off":
+			await tw2.finished
+
+
 func _clear_stage() -> void:
+	for n in cg_layer.get_children():
+		n.queue_free()
+	cg_sprite = null
 	for k in actors.keys():
 		actors[k].queue_free()
 	actors.clear()
@@ -945,8 +1569,18 @@ func _make_actor(id: String, sprite: String, x: float, y: float) -> Sprite2D:
 	if actors.has(id):
 		actors[id].queue_free()
 	var s := Sprite2D.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = rim_shader
+	s.material = mat
 	_set_actor_tex(s, sprite)
 	s.position = Vector2(round(x), round(y))
+	var sh := Sprite2D.new()
+	sh.name = "shadow"
+	sh.texture = shadow_tex
+	sh.show_behind_parent = true
+	sh.position = Vector2(0, -1)
+	sh.visible = not NO_SHADOW.has(sprite)
+	s.add_child(sh)
 	actors_root.add_child(s)
 	actors[id] = s
 	return s
@@ -960,6 +1594,14 @@ func _set_actor_tex(s: Sprite2D, sprite: String) -> void:
 	s.centered = true
 	s.offset = Vector2(0, -tex.get_height() / 2.0)
 	s.set_meta("sprite", sprite)
+	s.set_meta("base_oy", s.offset.y)
+	var shn := s.get_node_or_null("shadow")
+	if shn:
+		shn.visible = not NO_SHADOW.has(sprite)
+	if sprite in ["carriage", "chain", "vola_tub"]:
+		s.set_meta("still", true)
+	elif s.has_meta("still"):
+		s.remove_meta("still")
 
 
 func _make_glow(id: String, x: float, y: float, col: Color, radius: float, alpha: float, flicker: bool) -> Sprite2D:
@@ -1033,7 +1675,7 @@ func _move(id: String, x: float, dur: float, kv: Dictionary, my_id: int) -> void
 	var t := 0.0
 	var walk := not kv.has("glide")
 	while t < dur and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		if not is_instance_valid(s):
 			return
 		t += get_process_delta_time()
@@ -1042,7 +1684,7 @@ func _move(id: String, x: float, dur: float, kv: Dictionary, my_id: int) -> void
 		if kv.has("y"):
 			pass
 		if walk:
-			s.frame = [1, 2, 3, 2][int(t * 7.0) % 4]
+			_step_frame(s, [1, 2, 3, 2][int(t * 7.0) % 4])
 	if is_instance_valid(s):
 		s.position.x = x
 		s.frame = 0
@@ -1180,6 +1822,7 @@ func _set_fx(kind: String, intensity: float) -> void:
 func _choice(c: Dictionary, my_id: int) -> void:
 	mode = "choice"
 	choice_result = -1
+	var choice_pc := pc - 1
 	var first: Button = null
 	for i in c["opts"].size():
 		var o: Dictionary = c["opts"][i]
@@ -1215,7 +1858,7 @@ func _choice(c: Dictionary, my_id: int) -> void:
 		first.grab_focus()
 	var ct := 0.0
 	while choice_result < 0 and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		ct += get_process_delta_time()
 		if auto and ct > 1.5:
 			for i in c["opts"].size():
@@ -1226,6 +1869,8 @@ func _choice(c: Dictionary, my_id: int) -> void:
 		b.queue_free()
 	mode = "play"
 	if _alive(my_id):
+		amb.sfx("select")
+		picks[choice_pc] = choice_result
 		pc = c["opts"][choice_result]["target"]
 
 
@@ -1235,7 +1880,7 @@ func _prompt(text: String, my_id: int) -> void:
 	interact_flag = false
 	var at := 0.0
 	while not interact_flag and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		at += get_process_delta_time()
 		if auto and at > 1.2:
 			break
@@ -1251,7 +1896,7 @@ func _mash(n: int, text: String, losing: bool, my_id: int) -> void:
 	var t := 0.0
 	interact_flag = false
 	while _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		var d := get_process_delta_time()
 		t += d
 		if auto and fmod(t, 0.1) < d:
@@ -1259,8 +1904,7 @@ func _mash(n: int, text: String, losing: bool, my_id: int) -> void:
 		if interact_flag:
 			interact_flag = false
 			v += (1.0 / max(n, 1)) if not losing else 0.07
-			shake_amt = 1.5
-			shake_time = 0.1
+			_shake(1.5, 0.1)
 		if losing:
 			v -= d * (0.05 + t * 0.09)
 			meter_fill.color = Color("a8c09a").lerp(Color("5a1a1c"), clamp(t / 8.0, 0.0, 1.0))
@@ -1284,7 +1928,7 @@ func _still(sec: float, text: String, my_id: int) -> void:
 	var t := 0.0
 	any_key_flag = false
 	while t < sec and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		t += get_process_delta_time()
 		if auto:
 			any_key_flag = false
@@ -1344,7 +1988,7 @@ func _walk(c: Dictionary, my_id: int) -> void:
 			player.position.x += dir * speed * d
 			travelled = max(travelled, player.position.x - start)
 			anim += d * 7.0 * absf(dir)
-			player.frame = [1, 2, 3, 2][int(anim) % 4]
+			_step_frame(player, [1, 2, 3, 2][int(anim) % 4])
 			player.flip_h = dir < 0
 			if not hint_faded and travelled > 30:
 				hint_faded = true
@@ -1367,13 +2011,147 @@ func _walk(c: Dictionary, my_id: int) -> void:
 			fired += 1
 		if travelled >= length:
 			break
-		await get_tree().process_frame
+		await _frame()
 	player.frame = 0
 	for cp in comps:
 		cp[0].frame = 0
 	hint_label.visible = false
 	mode = "play"
 	await _sleep(0.4, my_id)
+
+
+## Free movement in a room with things to look at. Each spot's lines are
+## stored inline after the @explore command and run like a subroutine.
+func _explore(c: Dictionary, my_id: int) -> void:
+	var kv: Dictionary = c["kv"]
+	_hide_box()
+	var player: Sprite2D
+	if kv.has("actor") and actors.has(kv["actor"]):
+		player = actors[kv["actor"]]
+	else:
+		player = _make_actor("player", kv.get("player", "tobin_coat"), float(kv.get("x", "60")), float(kv.get("ground", "162")))
+	var bgw := VW
+	for b in bg_root.get_children():
+		if b is Sprite2D and b.texture and not b.has_meta("factor"):
+			bgw = max(bgw, float(b.texture.get_width()))
+	var minx := float(kv.get("min", "14"))
+	var maxx := float(kv.get("max", str(bgw - 14)))
+	var speed := float(kv.get("speed", "40"))
+	var spots: Array = c["spots"]
+	var seen := {}
+	var markers := {}
+	for sp in spots:
+		var m := Node2D.new()
+		m.position = Vector2(sp["x"], player.position.y - player.texture.get_height() - 8)
+		m.z_index = 5
+		var dot := ColorRect.new()
+		dot.size = Vector2(2, 2)
+		dot.position = Vector2(-1, 0)
+		dot.color = Color("ff5a4a") if sp["exit"] else Color("ffd59a")
+		m.add_child(dot)
+		actors_root.add_child(m)
+		markers[sp["id"]] = m
+	mode = "explore"
+	hint_label.text = String(kv.get("hint", "A D to move     E to look"))
+	hint_label.visible = true
+	hint_label.modulate.a = 1.0
+	var anim := 0.0
+	var near: Dictionary = {}
+	interact_flag = false
+	while _alive(my_id):
+		await _frame()
+		var d := get_process_delta_time()
+		var dir := Input.get_axis("walk_left", "walk_right")
+		if auto:
+			var goal: Dictionary = {}
+			for sp in spots:
+				if not sp["exit"] and not seen.has(sp["id"]):
+					goal = sp
+					break
+			if goal.is_empty():
+				for sp in spots:
+					if sp["exit"]:
+						goal = sp
+			var dx: float = goal["x"] - player.position.x
+			dir = 0.0 if absf(dx) < 6 else signf(dx)
+			if absf(dx) < 6:
+				interact_flag = true
+		var nx: float = clamp(player.position.x + dir * speed * d, minx, maxx)
+		if absf(dir) > 0.1 and nx != player.position.x:
+			player.position.x = nx
+			anim += d * 7.0 * absf(dir)
+			_step_frame(player, [1, 2, 3, 2][int(anim) % 4])
+			player.flip_h = dir < 0
+		else:
+			player.frame = 0
+		if bgw > VW:
+			cam.position.x = clamp(player.position.x, VW / 2, bgw - VW / 2)
+		# the nearest spot within reach
+		near = {}
+		var best := 18.0
+		for sp in spots:
+			var dd: float = absf(sp["x"] - player.position.x)
+			if dd < best:
+				best = dd
+				near = sp
+		for sp in spots:
+			var m: Node2D = markers[sp["id"]]
+			var on: bool = not near.is_empty() and near["id"] == sp["id"]
+			var base_a := 0.35 if seen.has(sp["id"]) else 0.9
+			m.modulate.a = (1.0 if on else base_a) * (0.55 + 0.45 * sin(_t * 3.0 + sp["x"]))
+			m.position.y = player.position.y - player.texture.get_height() - 8 - (1 if sin(_t * 2.0 + sp["x"]) > 0.3 else 0)
+		if near.is_empty():
+			prompt_label.visible = false
+		else:
+			prompt_label.text = "[ E ]  " + String(near["label"])
+			prompt_label.visible = true
+		if interact_flag and not near.is_empty():
+			interact_flag = false
+			prompt_label.visible = false
+			hint_label.visible = false
+			player.frame = 0
+			var sp: Dictionary = near
+			amb.sfx("tick")
+			sub_depth += 1
+			mode = "play"
+			var back := pc
+			pc = sp["target"]
+			await _run_spot(my_id)
+			pc = back
+			sub_depth -= 1
+			_hide_box()
+			if not _alive(my_id):
+				break
+			mode = "explore"
+			seen[sp["id"]] = true
+			flags["seen_" + String(sp["id"])] = 1.0
+			if kv.has("count"):
+				var n := 0
+				for s2 in spots:
+					if not s2["exit"] and seen.has(s2["id"]):
+						n += 1
+				flags[kv["count"]] = float(n)
+			if sp["exit"]:
+				break
+			interact_flag = false
+		if near.is_empty():
+			interact_flag = false
+	for m in markers.values():
+		m.queue_free()
+	prompt_label.visible = false
+	hint_label.visible = false
+	player.frame = 0
+	mode = "play"
+	pc = c["end"]
+
+
+func _run_spot(my_id: int) -> void:
+	while pc < cmds.size() and _alive(my_id):
+		var c: Dictionary = cmds[pc]
+		pc += 1
+		if c["t"] == "spot_return":
+			return
+		await _exec(c, my_id)
 
 
 func _marks(a: Array, my_id: int) -> void:
@@ -1401,7 +2179,7 @@ func _breaths(start: int, my_id: int) -> void:
 	counter_label.text = str(breath_count)
 	create_tween().tween_property(counter_label, "modulate:a", 0.8, 1.0)
 	while breathing and _alive(my_id):
-		await get_tree().create_timer(2.6).timeout
+		await get_tree().create_timer(2.6, false).timeout
 		if not breathing:
 			break
 		breath_count += 1
@@ -1416,10 +2194,15 @@ func _credits(my_id: int) -> void:
 	l.position = Vector2(0, VH)
 	l.text = "HER FAVORITE\n\na dark romance\n\n\nadapted from the novel\n\"Her Favorite\"\n\n\nall pixels and sounds\ngenerated by code\n\nfonts: VT323 & Jacquard 12\n(SIL Open Font License)\n\n\n\nNobody ever lit a fire\nin the great hall again."
 	ui.add_child(l)
+	amb.set_layer("theme", 0.6, 3.0)
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) == OK and cf.has_section("checkpoint"):
+		cf.erase_section("checkpoint")
+		cf.save(SAVE_PATH)
 	var tw := create_tween()
 	tw.tween_property(l, "position:y", -260.0, 26.0)
 	while tw.is_running() and _alive(my_id):
-		await get_tree().process_frame
+		await _frame()
 		if Input.is_action_pressed("skip") or adv_flag:
 			break
 	l.queue_free()
@@ -1447,12 +2230,20 @@ func _smoke_test() -> void:
 				check.call("res://assets/sprites/%s.png" % cs.split("@")[0])
 	var known := ["say", "goto", "chapter", "bg", "show", "hide", "sprite", "face", "move", "glow", "unglow", "fire", "unfire",
 		"fx", "amb", "bpm", "sfx", "tint", "vignette", "shake", "flash", "fade", "wait", "title", "whisper", "choice", "prompt",
-		"mash", "resist", "still", "walk", "marks", "breaths", "portrait", "hidebox", "credits"]
+		"mash", "resist", "still", "walk", "marks", "breaths", "portrait", "hidebox", "credits",
+		"explore", "spot_return", "if", "set", "add", "steps", "pan", "rim", "cg"]
 	var unknown := []
 	var speakers := {}
 	for c in all_cmds:
 		if not known.has(c["t"]):
 			unknown.append(c["t"])
+		if c["t"] == "explore" and not c.has("end"):
+			unknown.append("unclosed @explore")
+		if c["t"] == "if" and c["target"] < 0:
+			unknown.append("unclosed @if " + c["cond"])
+		if c["t"] == "explore":
+			for sp in c["spots"]:
+				print("  explore spot: ", sp["id"], " @", sp["x"], sp["exit"])
 		match c["t"]:
 			"bg":
 				for b in c["args"]:
@@ -1464,6 +2255,9 @@ func _smoke_test() -> void:
 				check.call("res://assets/sprites/%s.png" % c["args"][1])
 			"portrait":
 				check.call("res://assets/portraits/%s.png" % c["args"][1])
+			"cg":
+				if c["args"][0] != "off":
+					check.call("res://assets/bg/%s.png" % c["args"][0])
 			"say":
 				if c["who"] != "":
 					speakers[c["who"]] = true
@@ -1535,12 +2329,12 @@ func _fast_run() -> void:
 			"marks":
 				if c["args"][0] != "draw":
 					_marks(c["args"], my_id)
-			"breaths":
+			"breaths", "explore", "spot_return":
 				pass
 			_:
 				_exec(c, my_id)
 		if steps % 50 == 0:
-			await get_tree().process_frame
+			await _frame()
 
 
 func _say_instant(c: Dictionary) -> int:
