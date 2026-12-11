@@ -240,6 +240,92 @@ def frame_portrait(c, x, y, w, h, scene_ramp, seed, faceless=True, gold=True):
         c.solid(edge & (th > 0.4), (60, 30, 18))
 
 
+
+# ------------------------------------------------------------ set dressing
+def stone_blocks(c, mask, bw=20, bh=10, seed=0, mortar=None, chip=None, lit=None):
+    """Offset courses of dressed stone: mortar lines, a lit top edge on each
+    block, the odd chipped corner."""
+    rng = random.Random(seed)
+    a = c.a[..., :3].astype(int)
+    for y0 in range(0, c.h, bh):
+        off = (y0 // bh) % 2 * (bw // 2)
+        for x0 in range(-off, c.w, bw):
+            w = bw + rng.randint(-3, 3)
+            if mortar is not None:
+                c.solid(mask & c.rect(x0, y0, x0 + w, y0 + 1), mortar)
+                c.solid(mask & c.rect(x0, y0, x0 + 1, y0 + bh), mortar)
+            # each block a slightly different shade
+            k = rng.uniform(-0.12, 0.1)
+            blk = mask & c.rect(x0 + 1, y0 + 1, x0 + w, y0 + bh)
+            sub = c.a[blk, :3].astype(int)
+            c.a[blk, :3] = np.clip(sub * (1 + k), 0, 255).astype(np.uint8)
+            if lit is not None:
+                top = mask & c.rect(x0 + 1, y0 + 1, x0 + w, y0 + 2)
+                sub = c.a[top, :3].astype(int)
+                c.a[top, :3] = np.clip(sub * 1.18 + 6, 0, 255).astype(np.uint8)
+            if chip is not None and rng.random() < 0.18:
+                c.solid(mask & c.rect(x0 + w - 3, y0 + bh - 2, x0 + w, y0 + bh), chip)
+
+
+def planks(c, mask, pw=9, seed=0, gap=None, grain=None, vertical=True):
+    rng = random.Random(seed)
+    for i, x0 in enumerate(range(0, c.w if vertical else c.h, pw)):
+        k = rng.uniform(-0.12, 0.12)
+        band = mask & (c.rect(x0, 0, x0 + pw, c.h) if vertical else c.rect(0, x0, c.w, x0 + pw))
+        sub = c.a[band, :3].astype(int)
+        c.a[band, :3] = np.clip(sub * (1 + k), 0, 255).astype(np.uint8)
+        if gap is not None:
+            c.solid(mask & (c.rect(x0, 0, x0 + 1, c.h) if vertical else c.rect(0, x0, c.w, x0 + 1)), gap)
+        if grain is not None:
+            for _ in range(6 if vertical else 30):
+                if vertical:
+                    gx = x0 + rng.randint(2, pw - 2); gy = rng.randrange(c.h); ln = rng.randint(4, 14)
+                    c.solid(mask & c.rect(gx, gy, gx + 1, gy + ln), grain)
+                else:
+                    gy = x0 + rng.randint(2, pw - 2); gx = rng.randrange(c.w); ln = rng.randint(6, 24)
+                    c.solid(mask & c.rect(gx, gy, gx + ln, gy + 1), grain)
+            if rng.random() < 0.4:  # a knot
+                kx = x0 + pw // 2
+                ky = rng.randrange(c.h)
+                c.solid(mask & c.ellipse(kx, ky, 1.5, 1) if vertical else mask & c.ellipse(ky, kx, 1, 1.5), grain)
+
+
+def cobweb(c, x, y, r, col, flip=False):
+    d = -1 if flip else 1
+    for k in range(5):
+        a = k / 4 * math.pi / 2
+        c.solid(c.line_mask([(x, y), (x + d * int(r * math.cos(a)), y + int(r * math.sin(a)))]) & (bayer(c.h, c.w) > 0.3), col)
+    for rr in (r * 0.4, r * 0.7, r * 0.95):
+        pts = [(x + d * int(rr * math.cos(k / 6 * math.pi / 2)), y + int(rr * math.sin(k / 6 * math.pi / 2)) + 1) for k in range(7)]
+        c.solid(c.line_mask(pts) & (bayer(c.h, c.w) > 0.5), col)
+
+
+def candle(c, x, y, h=6, wax=None):
+    wax = wax or hx("#d8ccb0")
+    c.solid(c.rect(x, y - h, x + 2, y), wax)
+    c.px(x + 1, y - h, hx("#fff0c0"))
+    c.px(x, y - h - 1, WARM[10]); c.px(x, y - h - 2, WARM[9])
+    c.px(x + 1, y - h + 2, hx("#f0e4c8"))  # a drip
+    halo(c, x, y - h - 1, 22, WARM[7], 0.45)
+
+
+def drip_stain(c, x, y0, y1, col, seed=0):
+    rng = random.Random(seed)
+    for k in range(3):
+        xx = x + rng.randint(-2, 2)
+        ln = rng.randint((y1 - y0) // 2, y1 - y0)
+        c.solid(c.rect(xx, y0, xx + 1, y0 + ln) & (bayer(c.h, c.w) > 0.35), col)
+
+
+def rug(c, x0, y0, x1, y1, ramp, border, seed=0):
+    m = c.poly([(x0 + 6, y0), (x1 - 6, y0), (x1, y1), (x0, y1)])
+    c.paint(m, np.clip(0.3 + ((c.xx // 3 + c.yy // 2) % 4 == 0) * 0.25, 0, 1), ramp)
+    inner = c.poly([(x0 + 9, y0 + 2), (x1 - 9, y0 + 2), (x1 - 4, y1 - 2), (x0 + 4, y1 - 2)])
+    c.solid(m & ~inner, border)
+    for x in range(x0 + 2, x1 - 1, 3):  # fringe
+        c.px(x, y1, border)
+
+
 # ===================================================================== BG
 BG = {}
 
@@ -519,6 +605,45 @@ def _():
     fire_shape(c, 271, 151, 18, 9, 5)
     c.solid(c.yy >= 152, WOOD[0])
     c.paint(c.yy >= 152, np.clip(L * 0.6, 0, 1), WOOD)
+    # plank walls and floorboards
+    planks(c, c.rect(0, 0, 320, 152) & ~c.rect(43, 33, 78, 76) & ~c.rect(10, 60, 40, 150) & ~c.rect(108, 96, 238, 148) & ~c.rect(252, 120, 290, 152), 11, 61, gap=hx("#060404"))
+    planks(c, c.yy >= 152, 5, 62, gap=hx("#0a0504"), grain=hx("#1a0c08"), vertical=False)
+    # moonlight from the window, laid across the floor
+    shaft = c.poly([(60, 152), (104, 152), (150, 176), (96, 176)])
+    th = bayer(180, 320)
+    a = c.a[..., :3].astype(int)
+    m = shaft & (th > 0.72) & ~c.rect(108, 96, 238, 148)
+    a[m] = (a[m] * 0.6 + np.array(NIGHT[5]) * 0.4).astype(int)
+    c.a[..., :3] = np.clip(a, 0, 255).astype(np.uint8)
+    # frost in the window corners
+    for (fx, fy) in ((44, 34), (75, 34), (44, 73)):
+        for k in range(6):
+            c.px(fx + (k if fx < 60 else -k), fy + (k % 3 if fy < 50 else -(k % 3)), NIGHT[9])
+    c.solid(c.rect(42, 76, 78, 78), WOOD[2])  # sill
+    # wardrobe: panels, a handle, a crack of dark where it stands open
+    c.solid(c.rect(13, 66, 22, 100) & ~c.rect(14, 67, 21, 99), WOOD[0])
+    c.solid(c.rect(27, 66, 37, 100) & ~c.rect(28, 67, 36, 99), WOOD[0])
+    c.solid(c.rect(13, 106, 22, 144) & ~c.rect(14, 107, 21, 143), WOOD[0])
+    c.solid(c.rect(27, 106, 37, 144) & ~c.rect(28, 107, 36, 143), WOOD[0])
+    c.px(22, 104, GOLD[2]); c.px(27, 104, GOLD[2])
+    c.paint(c.rect(8, 56, 42, 60), 0.4, WOOD)  # cornice
+    # bed: carved posts, a quilt with a stitched pattern, a rumpled sheet
+    for bx in (108, 232):
+        c.solid(c.rect(bx + 1, 92, bx + 5, 96), WOOD[3]); c.px(bx + 2, 92, WOOD[5])
+    for qx in range(140, 232, 8):
+        for qy in (120, 126):
+            c.px(qx, qy, hx("#7a5a64"))
+            c.px(qx + 4, qy + 3, hx("#2e1e2a"))
+    c.solid(c.line_mask([(130, 132), (150, 134), (170, 132), (200, 135), (232, 132)]), hx("#8a7a84"))
+    # washstand with a basin and a stub of candle
+    c.paint(c.rect(244, 104, 252, 106), 0.5, WOOD)
+    c.paint(c.rect(84, 112, 104, 115), 0.55, WOOD)
+    c.solid(c.rect(86, 115, 88, 150) | c.rect(100, 115, 102, 150), WOOD[1])
+    c.paint(c.ellipse(94, 111, 7, 2) & (c.yy <= 112), 0.5, R("#6a6a74", "#9a9aa4", "#c8c8d0"))
+    candle(c, 99, 112, 4)
+    # a rag rug by the bed
+    rug(c, 150, 154, 226, 166, R("#1e1418", "#3a2026", "#5a2e30"), hx("#2a1210"), 63)
+    cobweb(c, 319, 0, 12, NIGHT[4], flip=True)
     darken(c, vignette(c, 1.6))
     c.save(f"{OUT}/bg/inn_room.png")
 
@@ -631,6 +756,46 @@ def _():
         c.solid(c.rect(lx, 12, lx + 1, 30), GOLD[2])
         c.solid(c.rect(lx - 2, 30, lx + 3, 38), WARM[9])
         c.px(lx, 33, WARM[10])
+    # real folds in the velvet: lit crests, deep valleys
+    wall = c.rect(0, 26, 320, 96) & ~c.rect(128, 26, 192, 84)
+    fold = np.sin(c.xx / 5.0 + np.sin(c.yy / 23.0) * 0.8)
+    a = c.a[..., :3].astype(int)
+    lift = (fold > 0.75) & wall & (bayer(180, 320) > 0.3)
+    sink = (fold < -0.7) & wall
+    a[lift] = np.clip(a[lift] * 1.25 + 10, 0, 255)
+    a[sink] = (a[sink] * 0.6).astype(int)
+    c.a[..., :3] = a.astype(np.uint8)
+    # curtains drawn back from the window, held with gold cord and tassels
+    for side in (-1, 1):
+        x0 = 160 + side * 34
+        cur = c.poly([(x0, 26), (x0 + side * 14, 26), (x0 + side * 6, 60), (x0 + side * 12, 92), (x0 + side * 2, 92), (x0 - side * 3, 60)])
+        c.paint(cur, np.clip(0.35 + np.sin(c.xx / 2.0) * 0.2, 0, 1), R("#3a0b13", "#6c1820", "#a83a32", "#c85040"))
+        c.solid(c.rect(x0 + side * 2 - 2, 58, x0 + side * 2 + 3, 61), GOLD[3])
+        c.solid(c.rect(x0 + side * 2, 61, x0 + side * 2 + 1, 70), GOLD[2])
+        c.solid(c.rect(x0 + side * 2 - 1, 70, x0 + side * 2 + 2, 74), GOLD[4])
+    # a gilt frame for the window, frost and the moon
+    c.solid(c.rect(130, 28, 190, 30) | c.rect(130, 80, 190, 82) | c.rect(130, 28, 132, 82) | c.rect(188, 28, 190, 82), GOLD[3])
+    for (gx, gy) in ((130, 28), (188, 28), (130, 80), (188, 80)):
+        c.solid(c.rect(gx - 1, gy - 1, gx + 3, gy + 3), GOLD[4])
+    c.paint(c.ellipse(172, 42, 5, 5), 0.8, R("#c8d1de", "#e8eef6", "#ffffff"))
+    c.solid(c.ellipse(170, 41, 4, 4), NIGHT[2])  # a thin crescent
+    for k in range(10):
+        c.px(133 + k, 78 - (k % 3), NIGHT[9]); c.px(186 - k, 78 - (k % 2), NIGHT[9])
+    # tufted seats: diamond pleats between gold buttons, a rolled front edge
+    for x0, x1 in ((0, 110), (210, 320)):
+        for by in range(104, 140, 7):
+            for bx in range(x0 + 4 + (by // 7 % 2) * 6, x1 - 2, 12):
+                c.px(bx, by, GOLD[4])
+                c.solid(c.line_mask([(bx - 5, by + 3), (bx, by), (bx + 5, by + 3)]) & (bayer(180, 320) > 0.4), hx("#24070d"))
+        c.paint(c.rect(x0, 138, x1, 141), 0.75, R("#521019", "#8a2428", "#c8503a"))
+        c.solid(c.rect(x0, 150, x1, 151), GOLD[2])
+    # a rug with a border on the carriage floor
+    rug(c, 104, 152, 216, 178, R("#14040a", "#2a0810", "#4a1018"), GOLD[1], 71)
+    # lamps: glass panes in brass
+    for lx in (100, 220):
+        c.solid(c.rect(lx - 3, 29, lx + 4, 30) | c.rect(lx - 3, 38, lx + 4, 39), GOLD[3])
+        c.solid(c.rect(lx - 3, 30, lx - 2, 38) | c.rect(lx + 3, 30, lx + 4, 38), GOLD[2])
+        halo(c, lx, 34, 40, WARM[7], 0.4)
     darken(c, vignette(c, 1.4))
     c.save(f"{OUT}/bg/carriage_in.png")
 
@@ -696,8 +861,22 @@ def manor_hall(lit=True):
     wall = c.rect(0, 0, 320, 150)
     ramp = ROCK + ([REDSTONE[3], WARM[5], WARM[6]] if lit else [NIGHT[2], NIGHT[3]])
     c.paint(wall, np.clip(L * 0.7 + n * 0.25, 0, 1), ramp)
-    vein = (noise2(320, 180, 8, 92) > 0.64) & wall
-    c.solid(vein & (bayer(180, 320) > 0.5), REDSTONE[5] if lit else NIGHT[2])
+    # a damask in the stone: a repeating flame-lily, worn in places
+    motif = np.zeros((16, 12), bool)
+    for (mx, my) in ((6, 1), (5, 2), (7, 2), (6, 3), (4, 4), (8, 4), (3, 5), (9, 5), (6, 5), (5, 6), (7, 6), (6, 7), (6, 8), (4, 9), (8, 9), (5, 10), (7, 10), (6, 11), (2, 8), (10, 8), (6, 13), (6, 14)):
+        motif[my, mx] = True
+    dm = np.tile(motif, (180 // 16 + 1, 320 // 12 + 1))[:180, :320]
+    shift_rows = ((c.yy // 16) % 2 == 1)
+    dm2 = np.roll(np.tile(motif, (180 // 16 + 1, 320 // 12 + 1))[:180, :320], 6, axis=1)
+    dm = np.where(shift_rows, dm2, dm)
+    worn = noise2(320, 180, 6, 93) > 0.38
+    c.solid(dm & wall & worn & (c.yy > 22) & (c.yy < 112), REDSTONE[4] if lit else NIGHT[3])
+    # wainscot panels along the lower wall
+    c.paint(c.rect(0, 112, 320, 150), np.clip(0.15 + L * 0.5, 0, 1), WOOD)
+    for x in range(4, 320, 26):
+        c.solid(c.rect(x, 116, x + 22, 146) & ~c.rect(x + 1, 117, x + 21, 145), WOOD[0])
+        c.solid(c.rect(x + 1, 117, x + 21, 118), WOOD[4] if lit else WOOD[2])
+    c.paint(c.rect(0, 110, 320, 113), 0.6, WOOD)
     for x in range(0, 320, 64):  # beams
         c.paint(c.rect(x, 0, x + 6, 16), 0.2, WOOD)
     c.paint(c.rect(0, 14, 320, 20), 0.25, WOOD)
@@ -716,6 +895,14 @@ def manor_hall(lit=True):
             fire_shape(c, bx + 1, 114, 10, 12, bx)
     fl = c.yy >= 150
     c.paint(fl, np.clip(0.1 + L * 0.6 + ((c.xx // 16 + c.yy // 8) % 2) * 0.06, 0, 1), ramp)
+    # polished stone: the fires reflected in long smears
+    if lit:
+        for rx in (10, 89, 229, 309):
+            for y in range(152, 176, 2):
+                w = 3 + (y - 150) // 6
+                c.solid(c.rect(rx - w // 2, y, rx + w // 2 + 1, y + 1) & (bayer(180, 320) > 0.55), WARM[5])
+    for y in range(150, 180, 8):
+        c.solid(c.rect(0, y, 320, y + 1), ROCK[0])
     darken(c, vignette(c, 1.3))
     return c
 
@@ -864,6 +1051,31 @@ def _():
     pool = c.ellipse(160, 150, 120, 18)
     c.paint(pool, np.clip(0.3 + (c.yy - 132) / 60.0, 0, 1), R("#1a0608", "#2e0a0e", "#4a1418", "#6a2020"))
     c.solid(pool & (c.yy < 136) & (bayer(180, 320) > 0.5), WARM[5])
+    stone_blocks(c, c.rect(0, 0, 320, 130), 30, 14, 109, mortar=REDSTONE[0], chip=REDSTONE[1], lit=True)
+    # columns between the niches
+    for x in range(2, 320, 44):
+        c.paint(c.rect(x, 20, x + 10, 130), np.clip(0.25 + (c.xx - x) / 14, 0, 1), REDSTONE)
+        c.paint(c.rect(x - 2, 18, x + 12, 22) | c.rect(x - 2, 126, x + 12, 130), 0.55, REDSTONE)
+    # tiles around the pool, in a border pattern
+    for y in range(130, 180, 6):
+        c.solid(c.rect(0, y, 320, y + 1) & ~c.ellipse(160, 150, 121, 19), REDSTONE[0])
+        for x in range((y // 6 % 2) * 6, 320, 12):
+            c.solid(c.rect(x, y, x + 1, y + 6) & ~c.ellipse(160, 150, 121, 19), REDSTONE[0])
+    rim = c.ellipse(160, 150, 124, 21) & ~c.ellipse(160, 150, 120, 18)
+    c.paint(rim, np.clip(0.5 + (150 - c.yy) / 30, 0, 1), REDSTONE)
+    # the water: reflections of the coals, slow rings
+    pool = c.ellipse(160, 150, 120, 18)
+    for x in range(24, 320, 44):
+        for k in range(0, 14, 2):
+            c.px(x + k, 138 + (k % 4) // 2, WARM[6])
+            c.px(x + k + 1, 142, WARM[4])
+    for rr in (10, 18, 26):
+        ring = c.ellipse(176, 152, rr, rr / 5) & ~c.ellipse(176, 152, rr - 1, rr / 5 - 0.6)
+        c.solid(ring & pool & (bayer(180, 320) > 0.45), R("#6a2020")[0])
+    # a folded towel and a jar of oil on the rim
+    c.paint(c.rect(258, 132, 274, 137), np.clip((c.yy - 132) / 6, 0, 1), R("#c8bcb0", "#a89a8c", "#7a6c60"))
+    c.paint(c.ellipse(284, 132, 3, 4), 0.5, R("#4a1a10", "#7a3a1a", "#a8602a"))
+    c.px(284, 127, GOLD[3])
     darken(c, vignette(c, 1.4))
     c.save(f"{OUT}/bg/manor_bath.png")
 
@@ -880,19 +1092,53 @@ def _():
     c.solid(c.rect(206, 58, 212, 64), GOLD[3])
     # door
     c.paint(c.rect(20, 70, 50, 150), 0.3, WOOD)
-    # desk in the corner
-    c.paint(c.rect(262, 112, 312, 118), 0.5, WOOD)
-    c.solid(c.rect(264, 118, 266, 150) | c.rect(308, 118, 310, 150), WOOD[1])
-    c.solid(c.rect(280, 108, 292, 112), R("#d8d0b8")[0])
+    # a soldier's cot, the blanket folded square at its foot
+    c.paint(c.rect(256, 126, 318, 132), 0.5, WOOD)
+    c.solid(c.rect(258, 132, 260, 150) | c.rect(314, 132, 316, 150), WOOD[1])
+    c.paint(c.rect(258, 120, 316, 126), 0.45, R("#3a3a34", "#55554c", "#6e6e64"))
+    c.paint(c.rect(260, 116, 272, 121), 0.6, R("#8a8a84", "#aaa8a0"))  # pillow
+    c.paint(c.rect(296, 113, 314, 120), np.clip(0.3 + (c.yy - 113) / 14, 0, 1), R("#2a3226", "#3c4636", "#566248"))
+    for y in (115, 117):
+        c.solid(c.rect(296, y, 314, y + 1), hx("#202618"))  # the folds, sharp enough to cut
     # card table
     c.paint(c.rect(110, 124, 200, 130), 0.5, WOOD)
     c.solid(c.rect(116, 130, 118, 152) | c.rect(192, 130, 194, 152), WOOD[1])
     for x in (130, 150, 172):
         c.solid(c.rect(x, 122, x + 4, 124), R("#e0d8c8")[0])
-    c.solid(c.rect(160, 116, 163, 124), R("#4a1a1a")[0])  # bottle
+    # a dented tin flask
+    c.paint(c.rect(158, 115, 165, 124), np.clip((c.xx - 158) / 7, 0, 1), R("#4a4c54", "#7a7c86", "#a8aab4"))
+    c.solid(c.rect(160, 113, 163, 115), hx("#3a3a40"))
+    c.px(162, 119, hx("#3a3c44")); c.px(163, 120, hx("#3a3c44"))  # the dent
     c.solid(c.rect(150, 40, 151, 70), (20, 16, 16))
     c.solid(c.rect(147, 70, 154, 76), WARM[9])
     c.paint(c.yy >= 150, np.clip(0.15 + L * 0.5, 0, 1), ROCK + [R("#3a2e2a")[0]])
+    stone_blocks(c, c.rect(0, 0, 320, 150) & ~c.rect(20, 70, 50, 150), 22, 9, 105, mortar=ROCK[0], chip=ROCK[1], lit=True)
+    # the door: planks, iron bands, a ring, the latch left up
+    planks(c, c.rect(20, 70, 50, 150), 6, 106, gap=WOOD[0], grain=WOOD[1])
+    for by in (82, 130):
+        c.solid(c.rect(20, by, 50, by + 2), hx("#26242a"))
+    c.solid(c.ellipse(45, 112, 2, 2) & ~c.ellipse(45, 112, 1, 1), hx("#5a5a64"))
+    c.solid(c.rect(18, 68, 52, 70) | c.rect(18, 70, 20, 150) | c.rect(50, 70, 52, 150), ROCK[4])
+    # a rifle rack with one empty peg
+    c.paint(c.rect(70, 70, 100, 73), 0.5, WOOD)
+    for k, rx in enumerate((74, 82, 90)):
+        if k == 2:
+            c.solid(c.rect(rx, 73, rx + 2, 76), WOOD[2])
+            continue
+        c.solid(c.line_mask([(rx, 73), (rx + 1, 112)]), hx("#2a1e14"))
+        c.px(rx, 72, hx("#7a7a84"))
+    # a map pinned up, a coat on a hook
+    c.paint(c.rect(178, 80, 196, 94), np.clip(0.2 + (c.xx - 178) / 60, 0, 1), R("#4a4230", "#6a5e44", "#8a7c5a"))
+    c.solid(c.line_mask([(181, 85), (186, 89), (193, 86)]), hx("#3a2a1a"))
+    c.px(190, 87, hx("#8a1a1a")); c.px(178, 80, hx("#8a8a94")); c.px(195, 80, hx("#8a8a94"))
+    c.solid(c.rect(230, 70, 232, 72), hx("#5a5a64"))
+    coat = c.poly([(228, 72), (234, 72), (238, 76), (239, 106), (236, 108), (226, 108), (223, 106), (224, 76)])
+    c.paint(coat, np.clip(0.2 + (c.xx - 222) / 30, 0, 1), R("#1e221a", "#2a2e26", "#3c4236"))
+    c.solid(c.line_mask([(231, 74), (231, 106)]), hx("#141810"))  # the front opening
+    c.solid(c.rect(226, 90, 237, 91), hx("#3a2a1c"))  # belt
+    for y in (80, 86, 96): c.px(232, y, GOLD[2])  # buttons
+    candle(c, 186, 124, 5)
+    cobweb(c, 0, 0, 14, ROCK[5])
     darken(c, vignette(c, 1.4))
     c.save(f"{OUT}/bg/guardroom.png")
 
@@ -920,6 +1166,41 @@ def cellar(lit=True):
     for i in range(8):
         c.paint(c.rect(200 + i * 14, 150 - i * 12, 320, 152 - i * 12), 0.3 + L[100, 250] * 0.6, ROCK + [ice[4]])
     c.paint(c.yy >= 150, np.clip(0.2 + L * 0.5, 0, 1), ice)
+    stone_blocks(c, c.rect(0, 0, 320, 150), 24, 12, 107, mortar=ice[0], chip=ice[1], lit=True)
+    # frost creeping down from the ceiling, damp running out of the joints
+    rng = random.Random(108)
+    for _ in range(18):
+        x = rng.randrange(0, 320)
+        drip_stain(c, x, 0, rng.randint(14, 40), ice[5] if lit else ice[3], rng.randrange(999))
+    for x in range(0, 320):
+        if rng.random() < 0.5:
+            c.px(x, rng.randint(0, 3), ice[6])
+    # in the cell: straw, a bucket, a chain bolted to the wall
+    for _ in range(80):
+        x, y = rng.randrange(40, 160), rng.randrange(146, 152)
+        c.px(x, y, R("#5a4a2a", "#7a6a3a", "#3a2e1a")[rng.randrange(3)])
+    c.paint(c.rect(146, 140, 156, 151), np.clip((c.xx - 146) / 10, 0, 1), R("#1a1410", "#2e241a", "#463626"))
+    c.solid(c.rect(146, 142, 156, 143) | c.rect(146, 147, 156, 148), hx("#3a3a40"))
+    c.solid(c.line_mask([(60, 70), (64, 90), (70, 104), (78, 112)]), hx("#3a3a44"))
+    c.solid(c.rect(58, 68, 62, 72), hx("#4a4a54"))
+    # the bars: rust at the joints, light along one edge, the gate's lock
+    for x in range(30, 170, 10):
+        c.px(x, 101, REDSTONE[3]); c.px(x + 1, 32, REDSTONE[3])
+        c.solid(c.rect(x + 1, 34, x + 2, 150) & (bayer(180, 320) > 0.6), hx("#4a4a54"))
+    c.paint(c.rect(120, 64, 128, 74), 0.6, R("#2a2a30", "#4a4a54", "#6a6a74"))
+    c.px(124, 70, hx("#0a0a0c"))
+    # puddles on the floor holding the light
+    for (px_, pw) in ((196, 18), (250, 26)):
+        pud = c.ellipse(px_, 164, pw / 2, 2)
+        c.solid(pud, ice[2])
+        c.solid(pud & (c.yy == 163) & (bayer(180, 320) > 0.4), ice[5])
+    # a torch bracket by the stairs
+    c.solid(c.rect(232, 70, 236, 74), hx("#2a2a30"))
+    c.solid(c.rect(233, 60, 235, 70), WOOD[2])
+    if lit:
+        fire_shape(c, 234, 60, 5, 7, 9)
+        halo(c, 234, 58, 60, WARM[5], 0.5)
+    cobweb(c, 0, 0, 16, ice[4]); cobweb(c, 319, 0, 12, ice[4], flip=True)
     darken(c, vignette(c, 1.6))
     return c
 
@@ -1165,6 +1446,37 @@ def _():
     c.paint(c.yy >= 150, np.clip(0.2 + L * 0.4, 0, 1), ROCK + [STONE_PALE[1]])
     c.solid(c.rect(159, 30, 161, 60), (30, 26, 26))
     c.solid(c.rect(157, 60, 163, 64), WARM[8])
+    stone_blocks(c, c.rect(0, 0, 320, 150), 26, 13, 172, mortar=ROCK[0], chip=ROCK[1], lit=True)
+    # squat pillars holding the low ceiling
+    for px_ in (4, 300):
+        c.paint(c.rect(px_, 10, px_ + 16, 150), np.clip(0.2 + (c.xx - px_) / 24 + L * 0.3, 0, 1), ROCK + [STONE_PALE[1], STONE_PALE[2]])
+        c.paint(c.rect(px_ - 2, 10, px_ + 18, 15), 0.6, ROCK + [STONE_PALE[1], STONE_PALE[2]])
+    # burial niches in the walls, a skull or an urn in some
+    rng = random.Random(173)
+    for row, ny in enumerate((52, 88)):
+        for nx in range(14, 320, 34):
+            if 90 < nx < 230 and row == 1:
+                continue
+            c.solid(c.rect(nx, ny, nx + 20, ny + 12), (6, 5, 8))
+            c.solid(c.rect(nx, ny + 12, nx + 20, ny + 13), STONE_PALE[1])
+            r = rng.random()
+            if r < 0.4:
+                c.paint(c.ellipse(nx + 10, ny + 8, 3, 3), 0.6, STONE_PALE)
+                c.px(nx + 9, ny + 8, (6, 5, 8)); c.px(nx + 11, ny + 8, (6, 5, 8))
+            elif r < 0.7:
+                c.paint(c.poly([(nx + 6, ny + 12), (nx + 7, ny + 4), (nx + 13, ny + 4), (nx + 14, ny + 12)]), 0.4, R("#2a2420", "#4a3e34", "#6a5a4a"))
+    # the slabs: carved names worn away, candles left on them
+    for i, x in enumerate((96, 146, 196)):
+        for k in range(4):
+            c.solid(c.rect(x + 4 + k * 6, 141, x + 8 + k * 6, 142), STONE_PALE[1])
+        c.solid(c.rect(x, 128, x + 32, 129), STONE_PALE[4])
+        candle(c, x + 27, 128, 3 + i)
+    # flagstones
+    for y in range(152, 180, 7):
+        c.solid(c.rect(0, y, 320, y + 1), ROCK[1])
+        for x in range((y // 7 % 2) * 14, 320, 28):
+            c.solid(c.rect(x, y, x + 1, y + 7), ROCK[1])
+    cobweb(c, 0, 0, 20, STONE_PALE[1]); cobweb(c, 319, 0, 18, STONE_PALE[1], flip=True)
     darken(c, vignette(c, 1.6))
     c.save(f"{OUT}/bg/crypt.png")
 
