@@ -84,7 +84,7 @@ var say_token := 0
 var choice_result := -1
 var breathing := false
 var breath_count := 0
-# --auto: plays itself (for recording/testing).  --chapter=N  --shots=DIR
+# --auto: plays itself (for recording/testing).  --chapter=N  --shots=DIR  --every=S  --speed=X  --one
 var auto := false
 # remembered choices and things seen; they colour later scenes
 var flags := {}
@@ -125,6 +125,8 @@ var box_tween: Tween
 var pause_root: Control
 var resume_fade := false
 var shot_dir := ""
+var one_chapter := false  # --one: stop at the next chapter card (testing)
+var _chapters_seen := 0
 var shot_every := 2.0
 var _shot_t := 0.0
 var _shot_n := 0
@@ -167,6 +169,10 @@ func _ready() -> void:
 		elif ua.begins_with("--chapter="):
 			auto = true
 			start_chapter = int(ua.substr(10))
+		elif ua == "--one":
+			one_chapter = true
+		elif ua.begins_with("--speed="):
+			Engine.time_scale = float(ua.substr(8))
 		elif ua == "--title":
 			title_only = true
 	if start_chapter >= 0:
@@ -1069,6 +1075,10 @@ func _exec(c: Dictionary, my_id: int) -> void:
 		"goto":
 			pc = c["target"]
 		"chapter":
+			if one_chapter and _chapters_seen > 0:
+				get_tree().quit()
+				return
+			_chapters_seen += 1
 			await _chapter(c, my_id)
 		"bg":
 			_hide_box()
@@ -1398,7 +1408,7 @@ func _whisper(text: String) -> void:
 	l.add_theme_font_size_override("normal_font_size", 16 + randi() % 10)
 	l.text = "[shake rate=12 level=6][color=#ff3a2a]" + text + "[/color][/shake]"
 	l.size = Vector2(160, 30)
-	l.position = Vector2(randf_range(10, VW - 120), randf_range(8, 100))
+	l.position = Vector2(randf_range(10, VW - 120), randf_range(58, 116))
 	l.modulate.a = 0
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	whisper_root.add_child(l)
