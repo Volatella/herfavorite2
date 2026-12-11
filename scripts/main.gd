@@ -91,7 +91,35 @@ var flags := {}
 var picks := {}  # choice pc -> option picked, so a resumed scene replays the same path
 var sub_depth := 0  # >0 while running an explore spot
 var log_lines: Array = []
-var settings := {"speed": 1, "volume": 8, "shake": true, "auto_read": false, "fullscreen": false}
+var settings := {"speed": 1, "volume": 8, "shake": true, "auto_read": false, "fullscreen": false, "voices": true}
+var step_mat := "stone"
+var rim := [Color("ff9a4a"), -1.0, 0.0]  # colour, side the light comes from, amount
+const RIM_BY_BG := {  # background -> [colour, side, amount]
+	"inn_common": ["ffa050", -1.0, 0.85], "inn_bath": ["ffc070", 1.0, 0.7], "inn_room": ["ff8a40", 1.0, 0.7],
+	"cave": ["ff9a4a", -1.0, 0.8], "cave_door": ["ff9a4a", -1.0, 0.8], "storm": ["c8d4f0", 1.0, 0.45],
+	"road": ["b8c4dc", 1.0, 0.35], "pass": ["b8c4dc", 1.0, 0.4], "inn_ext": ["ffd08a", 1.0, 0.5],
+	"manor_ext": ["ff8a4a", -1.0, 0.45], "manor_hall": ["ff8a4a", 1.0, 0.75], "small_hall": ["ff9a4a", 1.0, 0.8],
+	"stairs": ["ff7a3a", 1.0, 0.5], "red_room": ["ff5a3a", -1.0, 0.85], "courtyard": ["c8d4f0", 1.0, 0.35],
+	"manor_bath": ["ff7a4a", 1.0, 0.6], "guardroom": ["ffa060", 1.0, 0.55], "cellar": ["ff9a5a", 1.0, 0.5],
+	"hill": ["ff6a3a", -1.0, 0.6], "street": ["ff6a3a", 1.0, 0.75], "throne_hall": ["ffb070", 1.0, 0.6],
+	"throne_bound": ["e8f0ff", 1.0, 0.9], "hall_wide": ["e8f0ff", 1.0, 0.6], "manor_dark": ["8a9ac8", 1.0, 0.35],
+	"crypt": ["c8c0b0", -1.0, 0.3], "carriage_in": ["ffb060", -1.0, 0.6],
+}
+const NO_SHADOW := ["carriage", "chain", "vola_tub", "tobin_hang", "iron_servant"]
+var rim_shader: Shader
+var cg_layer: CanvasLayer
+var cg_sprite: Sprite2D
+var shadow_tex: Texture2D
+const STEP_BY_BG := {
+	"storm": "snow", "road": "snow", "pass": "snow", "manor_ext": "snow", "courtyard": "snow", "hill": "snow",
+	"inn_ext": "snow", "cave": "stone", "inn": "wood", "carriage_in": "carpet", "dream": "", "lirren": "",
+	"chest": "", "cg_": "", "black": "", "white": "", "street": "stone", "red_room": "carpet",
+}
+const VOICES := {  # speaker -> [pitch Hz, breathiness]
+	"Vola": [172.0, 0.9], "Tobin": [138.0, 0.3], "Holt": [104.0, 0.4], "Aldric": [92.0, 0.6],
+	"King": [128.0, 0.3], "Bett": [236.0, 0.3], "Innkeeper": [114.0, 0.3], "Steward": [62.0, 0.2],
+	"Pell": [132.0, 0.3], "Drover": [108.0, 0.3], "Old man": [98.0, 0.8],
+}
 var paused := false
 var box_tween: Tween
 var pause_root: Control
@@ -107,6 +135,8 @@ func _ready() -> void:
 	_setup_input()
 	font = load("res://assets/fonts/VT323-Regular.ttf")
 	title_font = load("res://assets/fonts/Jacquard12-Regular.ttf")
+	rim_shader = load("res://shaders/rim.gdshader")
+	shadow_tex = load("res://assets/fx/shadow.png")
 	_build_world()
 	_build_overlay()
 	_build_ui()
@@ -207,6 +237,9 @@ func _build_world() -> void:
 	cam.position = cam_base
 	world.add_child(cam)
 	cam.make_current()
+	cg_layer = CanvasLayer.new()
+	cg_layer.layer = 1
+	add_child(cg_layer)
 	weather = CanvasLayer.new()
 	weather.layer = 2
 	add_child(weather)
@@ -388,6 +421,12 @@ func _process(delta: float) -> void:
 	for s in actors.values():
 		if not is_instance_valid(s) or not s.has_meta("base_oy"):
 			continue
+		if s.material is ShaderMaterial:
+			var sm: ShaderMaterial = s.material
+			sm.set_shader_parameter("rim_color", rim[0])
+			sm.set_shader_parameter("rim_dir", rim[1])
+			sm.set_shader_parameter("rim_amount", rim[2])
+			sm.set_shader_parameter("flip", -1.0 if s.flip_h else 1.0)
 		var oy: float = s.get_meta("base_oy")
 		if s.frame == 0 and not s.has_meta("still"):
 			var ph := float(s.get_instance_id() % 97) / 97.0
@@ -575,6 +614,7 @@ func _pause_settings(back_to: Callable) -> void:
 		rows[2].text = "Auto-read       < %s >" % ("on" if settings["auto_read"] else "off")
 		rows[3].text = "Screen shake    < %s >" % ("on" if settings["shake"] else "off")
 		rows[4].text = "Fullscreen      < %s >" % ("on" if settings["fullscreen"] else "off")
+		rows[5].text = "Voices          < %s >" % ("on" if settings["voices"] else "off")
 	var change := func(i: int, d: int):
 		match i:
 			0: settings["speed"] = clampi(settings["speed"] + d, 0, TEXT_SPEEDS.size() - 1)
@@ -582,10 +622,11 @@ func _pause_settings(back_to: Callable) -> void:
 			2: settings["auto_read"] = not settings["auto_read"]
 			3: settings["shake"] = not settings["shake"]
 			4: settings["fullscreen"] = not settings["fullscreen"]
+			5: settings["voices"] = not settings["voices"]
 		_save_settings()
 		amb.sfx("tick")
 		refresh.call()
-	for i in 5:
+	for i in 6:
 		var b := _menu_button("")
 		b.custom_minimum_size = Vector2(160, 11)
 		var idx := i
@@ -980,6 +1021,33 @@ func _alive(my_id: int) -> bool:
 	return my_id == run_id
 
 
+## Set a walk-cycle frame; a foot coming down makes a sound.
+func _step_frame(s: Sprite2D, f: int) -> void:
+	if f != s.frame and (f == 1 or f == 3) and step_mat != "" and s.is_inside_tree():
+		var sx := s.global_position.x - cam.position.x + VW / 2
+		if sx > -20 and sx < VW + 20:
+			amb.step(step_mat)
+	s.frame = f
+
+
+func _rim_for(bg_name: String) -> void:
+	rim = [Color("ffffff"), 1.0, 0.0]
+	for k in RIM_BY_BG.keys():
+		if bg_name.begins_with(k):
+			var v: Array = RIM_BY_BG[k]
+			rim = [Color(v[0]), v[1], v[2]]
+			return
+
+
+func _step_for(bg_name: String) -> void:
+	_rim_for(bg_name)
+	step_mat = "stone"
+	for k in STEP_BY_BG.keys():
+		if bg_name.begins_with(k):
+			step_mat = STEP_BY_BG[k]
+			return
+
+
 ## One frame; holds while the pause menu is open.
 func _frame() -> void:
 	await get_tree().process_frame
@@ -1124,6 +1192,20 @@ func _exec(c: Dictionary, my_id: int) -> void:
 			flags[a[0]] = float(flags.get(a[0], 0)) + (float(a[1]) if a.size() > 1 else 1.0)
 		"marks":
 			await _marks(a, my_id)
+		"cg":
+			await _cg(a[0], float(a[1]) if a.size() > 1 else 1.0, float(kv.get("pan", "0")))
+		"steps":
+			step_mat = "" if a[0] == "none" else a[0]
+		"rim":
+			if a[0] == "off":
+				rim[2] = 0.0
+			else:
+				rim = [Color(a[0]), -1.0 if a.size() > 1 and a[1] == "left" else 1.0, float(a[2]) if a.size() > 2 else 0.7]
+		"pan":
+			var tw6 := create_tween()
+			tw6.tween_property(cam, "position:x", float(a[0]), float(a[1]) if a.size() > 1 else 4.0).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			if kv.has("wait"):
+				await tw6.finished
 		"breaths":
 			if a[0] == "off":
 				breathing = false
@@ -1213,6 +1295,13 @@ func _say(c: Dictionary, blocking: bool, my_id: int) -> void:
 		var plain := text_label.get_parsed_text()
 		if ch_before < plain.length() and ".,;:!?—".contains(plain[ch_before]) and not Input.is_action_pressed("skip"):
 			shown -= get_process_delta_time() * speed * 0.6
+		if int(shown) != ch_before and settings["voices"] and c["kind"] == "say" and VOICES.has(who):
+			var plain2 := text_label.get_parsed_text()
+			var ci: int = int(shown) - 1
+			if ci >= 0 and ci < plain2.length() and ci % 3 == 0 and plain2[ci] != " ":
+				var vo: Array = VOICES[who]
+				var q := 1.0 + (0.12 if plain2.find("?", ci) >= 0 and plain2.find("?", ci) < ci + 8 else 0.0)
+				amb.voice(vo[0] * q, plain2.unicode_at(ci), vo[1])
 		text_label.visible_characters = int(shown)
 	if tok != say_token:
 		return
@@ -1376,6 +1465,7 @@ func _chapter(c: Dictionary, my_id: int) -> void:
 
 # --------------------------------------------------------------- stage
 func _set_bg(name: String, fade: float) -> void:
+	_step_for(name)
 	var tex: Texture2D = load("res://assets/bg/%s.png" % name)
 	var s := Sprite2D.new()
 	s.texture = tex
@@ -1397,6 +1487,8 @@ func _set_bg(name: String, fade: float) -> void:
 
 
 func _set_layers(layers: Array) -> void:
+	if not layers.is_empty():
+		_step_for(String(layers.back()[0]))
 	for o in bg_root.get_children():
 		o.queue_free()
 	for l in layers:
@@ -1419,7 +1511,38 @@ func _update_parallax() -> void:
 			s.position.x = left * (1.0 - float(s.get_meta("factor")))
 
 
+## A full-screen illustration over the stage (the stage stays underneath).
+## pan: seconds to drift across a picture wider than the screen.
+func _cg(name: String, fade: float, pan: float) -> void:
+	_hide_box()
+	var old := cg_sprite
+	cg_sprite = null
+	if name != "off":
+		var s := Sprite2D.new()
+		s.texture = load("res://assets/bg/%s.png" % name)
+		s.centered = false
+		s.modulate.a = 0.0
+		cg_layer.add_child(s)
+		cg_sprite = s
+		var tw := create_tween()
+		tw.tween_property(s, "modulate:a", 1.0, max(fade, 0.01))
+		if pan > 0 and s.texture.get_width() > VW:
+			create_tween().tween_property(s, "position:x", -(s.texture.get_width() - VW), pan).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		if fade_rect.color.a > 0.5:
+			create_tween().tween_property(fade_rect, "color:a", 0.0, max(fade, 0.6))
+		await tw.finished
+	if old:
+		var tw2 := create_tween()
+		tw2.tween_property(old, "modulate:a", 0.0, max(fade, 0.01) if name == "off" else 0.01)
+		tw2.tween_callback(old.queue_free)
+		if name == "off":
+			await tw2.finished
+
+
 func _clear_stage() -> void:
+	for n in cg_layer.get_children():
+		n.queue_free()
+	cg_sprite = null
 	for k in actors.keys():
 		actors[k].queue_free()
 	actors.clear()
@@ -1436,8 +1559,18 @@ func _make_actor(id: String, sprite: String, x: float, y: float) -> Sprite2D:
 	if actors.has(id):
 		actors[id].queue_free()
 	var s := Sprite2D.new()
+	var mat := ShaderMaterial.new()
+	mat.shader = rim_shader
+	s.material = mat
 	_set_actor_tex(s, sprite)
 	s.position = Vector2(round(x), round(y))
+	var sh := Sprite2D.new()
+	sh.name = "shadow"
+	sh.texture = shadow_tex
+	sh.show_behind_parent = true
+	sh.position = Vector2(0, -1)
+	sh.visible = not NO_SHADOW.has(sprite)
+	s.add_child(sh)
 	actors_root.add_child(s)
 	actors[id] = s
 	return s
@@ -1452,6 +1585,9 @@ func _set_actor_tex(s: Sprite2D, sprite: String) -> void:
 	s.offset = Vector2(0, -tex.get_height() / 2.0)
 	s.set_meta("sprite", sprite)
 	s.set_meta("base_oy", s.offset.y)
+	var shn := s.get_node_or_null("shadow")
+	if shn:
+		shn.visible = not NO_SHADOW.has(sprite)
 	if sprite in ["carriage", "chain", "vola_tub"]:
 		s.set_meta("still", true)
 	elif s.has_meta("still"):
@@ -1538,7 +1674,7 @@ func _move(id: String, x: float, dur: float, kv: Dictionary, my_id: int) -> void
 		if kv.has("y"):
 			pass
 		if walk:
-			s.frame = [1, 2, 3, 2][int(t * 7.0) % 4]
+			_step_frame(s, [1, 2, 3, 2][int(t * 7.0) % 4])
 	if is_instance_valid(s):
 		s.position.x = x
 		s.frame = 0
@@ -1842,7 +1978,7 @@ func _walk(c: Dictionary, my_id: int) -> void:
 			player.position.x += dir * speed * d
 			travelled = max(travelled, player.position.x - start)
 			anim += d * 7.0 * absf(dir)
-			player.frame = [1, 2, 3, 2][int(anim) % 4]
+			_step_frame(player, [1, 2, 3, 2][int(anim) % 4])
 			player.flip_h = dir < 0
 			if not hint_faded and travelled > 30:
 				hint_faded = true
@@ -1934,7 +2070,7 @@ func _explore(c: Dictionary, my_id: int) -> void:
 		if absf(dir) > 0.1 and nx != player.position.x:
 			player.position.x = nx
 			anim += d * 7.0 * absf(dir)
-			player.frame = [1, 2, 3, 2][int(anim) % 4]
+			_step_frame(player, [1, 2, 3, 2][int(anim) % 4])
 			player.flip_h = dir < 0
 		else:
 			player.frame = 0
@@ -2085,7 +2221,7 @@ func _smoke_test() -> void:
 	var known := ["say", "goto", "chapter", "bg", "show", "hide", "sprite", "face", "move", "glow", "unglow", "fire", "unfire",
 		"fx", "amb", "bpm", "sfx", "tint", "vignette", "shake", "flash", "fade", "wait", "title", "whisper", "choice", "prompt",
 		"mash", "resist", "still", "walk", "marks", "breaths", "portrait", "hidebox", "credits",
-		"explore", "spot_return", "if", "set", "add"]
+		"explore", "spot_return", "if", "set", "add", "steps", "pan", "rim", "cg"]
 	var unknown := []
 	var speakers := {}
 	for c in all_cmds:
@@ -2109,6 +2245,9 @@ func _smoke_test() -> void:
 				check.call("res://assets/sprites/%s.png" % c["args"][1])
 			"portrait":
 				check.call("res://assets/portraits/%s.png" % c["args"][1])
+			"cg":
+				if c["args"][0] != "off":
+					check.call("res://assets/bg/%s.png" % c["args"][0])
 			"say":
 				if c["who"] != "":
 					speakers[c["who"]] = true

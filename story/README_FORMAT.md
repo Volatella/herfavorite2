@@ -52,7 +52,11 @@ BBCode works inside text: `[i]`, `[color=#ff0000]`, `[shake rate=10 level=5]`, `
 | `@unglow id [fade=0.6]` | Remove a light |
 | `@fire id x y [size]` | Particle flame plus its light. `@unfire [id]` puts it out |
 | `@fx kind intensity` | Screen weather: `snow`, `snow_soft`, `embers`, `sparks`, `ash`, `steam`, `motes`, `runes`. `@fx kind 0` stops it, `@fx none` clears all |
-| `@amb layer volume [fade]` | Ambience: `wind fire drone heart water crowd rumble choir theme` (`theme` is the music-box lullaby). `@amb off [fade]` |
+| `@amb layer volume [fade]` | Ambience: `wind fire drone heart water crowd rumble choir room drip`. Music: `theme` (music-box lullaby), `vola` (harp, Phrygian, bowed chords), `tobin` (flute, F major), `holt` (slow bowed hymn). `@amb off [fade]` |
+| `@steps material` | Footstep sound: `snow wood stone carpet`, or `none`. Chosen automatically from the background; set it to override |
+| `@rim #color left/right amount` | Coloured edge light on every character, from one side (`@rim off`). Chosen automatically from the background |
+| `@pan x seconds [wait]` | Slide the camera to x on a wide background |
+| `@cg name [fade] [pan=seconds]` | A full-screen illustration over everything but the text (`@cg off [fade]`). With `pan=`, a wide image scrolls across |
 | `@bpm n` | Heartbeat tempo |
 | `@sfx boom/burst/bell/hiss/tick/select` | One-shot sound |
 | `@tint #color [seconds]` | Colour-grade the world |
@@ -108,5 +112,6 @@ Remembered across the whole play-through and saved with it.
 | `@if cond` ... `@else` ... `@endif` | `cond` is `flag`, `!flag`, or `flag>=n` (also `<= == > <`) |
 
 Flags in this story: `coat_held` / `coat_folded`, `bett`, `inn_looked`,
-`hall_looked`, `seen_young`, `holt_flask`. None of them changes the ending;
+`hall_looked`, `seen_young`, `holt_flask`, `seen_window`, `seen_door`,
+`seen_wall`, `seen_king`, `aldric_flask`. None of them changes the ending;
 they change what is noticed on the way to it.

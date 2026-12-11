@@ -29,7 +29,8 @@ Near the end, the game asks you to do nothing at all.
 
 The game saves as you go, at every change of scene: **Continue** on the title
 screen picks up where you left off. Chapters unlock as you reach them and can
-be replayed. Settings: text speed, volume, auto-read, screen shake, fullscreen.
+be replayed. Settings: text speed, volume, auto-read, voices (a soft murmur under each speaker's
+lines), screen shake, fullscreen.
 Saves live in Godot's `user://` folder (`progress.cfg`, `settings.cfg`).
 
 **Content:** blood, violence, death, and a relationship built on obsession,
@@ -42,10 +43,12 @@ project.godot
 scenes/Main.tscn            one node; everything else is built in code
 scripts/main.gd             the story engine: staging, text, walking, choices, effects
 scripts/story_parser.gd     reads the .story script
-scripts/ambience.gd         procedural audio: wind, fire, heartbeat, choir, a music-box theme (no audio files)
+scripts/ambience.gd         procedural audio: room tone, weather, footsteps, voices, and a theme each
+                            for Vola, Tobin and Holt (no audio files)
 scripts/marks.gd            her ink, drawn pixel by pixel
 scripts/pause_ctl.gd        opens the pause menu while the game is paused
 shaders/dither_fade.gdshader  fades dissolve in ordered-dither steps
+shaders/rim.gdshader        firelight and moonlight on the edges of characters
 story/her_favorite.story    the whole game, as an editable script (18 chapters)
 story/README_FORMAT.md      reference for the script format
 tools/gen_art.py            generates every image in assets/

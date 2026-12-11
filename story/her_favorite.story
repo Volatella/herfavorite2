@@ -36,13 +36,15 @@ Holt: Then come on. And watch your feet instead of her arse, or you'll go headfi
 > The wind screamed across the open ground, and she stood perfectly still, head tilted a little to one side, as if listening for something underneath the storm.
 @sfx hiss
 @portrait Vola vola_hood
+@cg cg_storm 1.2 pan=16
+@amb vola 0.25 4
 > Then she turned her head, just far enough that they could see one eye catching the last of the light.
-@glow eye 216 124 #ff2a2a 6 a=0.9
 > It was red. Not bloodshot. Red all the way through, the deep, steady red of a coal that has just been blown on.
 > It slid past Holt, unhurried, to Tobin, and rested there. It traveled down the length of him and back up again, the way a woman looks over a horse she is thinking of buying.
 Vola: Stay close to me now. Both of you.
 Vola: It's about to get interesting.
-@unglow eye
+@cg off 1.5
+@amb vola 0 3
 > She started walking again.
 > After a moment, so did they.
 
@@ -399,12 +401,15 @@ Vola[cold]: Look at me.
 @still 3 ( keep your eyes down )
 Vola: Tobin. [i]Look at me.[/i]
 @prompt Lift your eyes.
+@cg cg_bath 1.2
+@amb vola 0.3 3
 @vignette 1.0 0.4
 @amb heart 0.4 0.5
 > She had sat up a little in the water. Not much. Enough. Steam curled around her bare shoulders, and she was watching his face the way a cat watches a mouse decide which way to run.
 > He could not breathe. He could not look away. He did not want to.
 Vola[smile]: There. Was that so hard?
 Vola[smile]: Don't answer that.
+@cg off 1.2
 @amb heart 0 2
 @vignette 0.85 1
 Vola: Very well. Let's make this interesting. What do you want?
@@ -417,11 +422,14 @@ Vola[smile]: Me. You wouldn't be the first. Go on. Say it.
 * ~Power.
 * ~You.
 * I just wanted to see you.
+  @amb vola 0 2
+  @amb tobin 0.3 2
   Tobin: I just wanted to see you, my lady. Up close. Not from the back of a column. Everyone talks about you, and nobody's ever really seen you.
   Tobin: And then I suppose I'd like to go home someday, after. And have someone there.
 @end
 > She looked at him for a long moment. Then she clicked her tongue: the sound a jeweler makes at a stone with a flaw in it.
 Vola[pout]: Oh, Tobin. That's [i]dull[/i].
+@amb tobin 0 1.5
 Vola: I can't give you that. No one can. You'll want it your whole life and never get it, and you'll call it a tragedy, when really it was just bad shopping.
 Vola: Gold, power, or me. Those I could have handed you tonight. Those would have been fun.
 > She closed her eyes. After a long while she held her cup out to one side, into empty air.
@@ -619,10 +627,29 @@ Tobin: I said no. I'm going to bed.
 @bg inn_room
 @amb fire 0.15 1
 @amb water 0.06 1
+@amb room 0.2 2
 @show tobin tobin_shirt 170 152
 @glow grate 271 146 #ff6a2a 44 a=0.4 flicker
+@glow pane 60 30 #8aa0d0 30 a=0.25
 > Through the wall, faintly, he could hear water moving. He listened to it for longer than he should have.
+@explore actor=tobin min=16 max=304 hint="A D to move     E to look"
+@spot door 26 "The door"
+> The latch was cold. Down the stairs, past the tablecloth, out into the snow. South. Eleven days, if the passes were open.
+~ He could go. Nobody would stop him. That was the strange part. Nobody would even try.
+> He took his hand off the latch.
+@spot window 60 "The window"
+@amb tobin 0.2 2
+> Snow, and the stable roof, and the road going south into the dark. Somewhere down it, eleven days off, a farm with a lamp in the window.
+~ Someone waiting at home. He had said that out loud tonight. To her.
+@amb tobin 0 3
+@spot grate 270 "The fire"
+> Somebody had laid a fire for him without being asked. It burned low and quiet. Everyone in this house was being very careful with him now.
+@spot wall 302 "The wall"
+> He put his palm flat against the boards. They were warm. On the other side, a few feet away, water moved, and stopped, and moved.
+~ He stood there longer than he meant to. He did not take his hand away.
+@spot bed 172 "Lie down" exit
 > He lay down on top of the blankets in his shirt, certain he would never sleep again.
+@endexplore
 @hide tobin fade=1
 @fade out 2.5
 > He was asleep in minutes.
@@ -631,6 +658,8 @@ Tobin: I said no. I'm going to bed.
 @amb water 0 0.1
 @amb drone 0.6 2
 @amb heart 0.4 2
+@amb vola 0.3 3
+@amb room 0 1
 @bpm 70
 @fx embers 1.0
 @vignette 1 0.1
@@ -1004,6 +1033,7 @@ Vola: Stop thinking. It doesn't suit you. Not in here.
 @walk player=holt with=carriage@20@4,soldier@-30 layers=road_far:0.2,road_near:1 length=560 ground=152 speed=22 fade=1 hint="hold D or -> to walk"
 @at 0
 @amb wind 0.6 2
+@amb holt 0.22 4
 @fx snow 0.6
 @tint #6a7090 0.1
 @at 20
@@ -1021,6 +1051,7 @@ Pell: Sounds like he's enjoying getting ate.
 Holt: Pell. That lad killed a man for her tonight, while the rest of us lay in the snow with our hands over our heads. He's not dead, and he's not ours anymore. Keep your mouth shut about it.
 @at 520
 @amb heart 0 2
+@amb holt 0 4
 > The sounds went on, on and off, until nearly dawn.
 @endwalk
 @bg manor_ext
@@ -1287,6 +1318,7 @@ Vola[smile]: But first, tomorrow, I'm going to see what he can do.
 @bg manor_bath
 @tint #ffffff
 @amb water 0.4 1
+@amb vola 0.28 3
 @amb wind 0 1
 @fx none
 @fx steam 1.6
@@ -1306,6 +1338,9 @@ Vola[laugh]: And you said something so dull I nearly had you killed. Ask me how 
 Tobin: How close was it?
 Vola: Closer than you'd like. So. I'll ask again.
 Vola[soft]: What do you want, Tobin Marsh?
+@if seen_window
+~ Eleven days south, he had thought once, at an inn window. He could not remember, now, what had been at the end of them.
+@endif
 @choice
 * ~I'd like to go home someday.
 * You.
@@ -1437,7 +1472,9 @@ Vola[cold]: Say it again, my sweet. Whose name was that?
 @fade out 1.5
 @bg cellar fade=0
 @amb fire 0 1
-@amb drone 0.4 2
+@amb drone 0.3 2
+@amb drip 0.45 2
+@amb vola 0.2 4
 @amb wind 0.15 2
 @tint #ffffff
 @fx snow_soft 0
@@ -1476,6 +1513,7 @@ Aldric: Yes.
 Vola: Good. Goodnight, my love. Do try to stay warm.
 @fade out 1.2
 @bg red_room fade=0
+@amb drip 0 1.5
 @fire c1 10 112 0.5
 @fire c2 306 112 0.5
 @amb drone 0.1 2
@@ -1508,7 +1546,9 @@ Vola: Good. Goodnight, my love. Do try to stay warm.
 @glow cold 160 110 #8aa8e0 110 a=0.3
 @glow stub 150 146 #ffb04a 14 a=0.35 flicker
 @amb wind 0.15 1
-@amb drone 0.25 2
+@amb drone 0.1 2
+@amb holt 0.28 3
+@amb room 0.2 2
 @fx motes 0.3
 @show tobin tobin_lord 60 162
 > He went up to Holt's room anyway. He told himself it was to see what the old man had taken.
@@ -1529,6 +1569,8 @@ Vola: Good. Goodnight, my love. Do try to stay warm.
 @spot bed 284 "The bed" exit
 > The blanket folded square, the way the old sergeants teach it, corners sharp enough to cut. A soldier's goodbye. [i]I was here. I left it in good order.[/i]
 ~ He didn't say goodbye. Fine. That was fine.
+@amb holt 0 3
+@amb room 0 2
 @endexplore
 @bg small_hall
 @fire sh 270 146 1.2
@@ -1564,6 +1606,9 @@ Vola: Come upstairs. We march in three weeks. And I don't intend to waste a sing
 > She walked around him in a slow circle, just looking, the way she had looked at him over the rim of the copper tub a lifetime ago, when he could not lift his eyes from his boots.
 > He could lift them now. He watched her the whole way around.
 Vola[smile]: Do you remember the first night? When I climbed into your bed and you lay there stiff as a plank, thinking so loudly about how much trouble you were in?
+@if seen_wall
+Vola[laugh]: And before that. Your hand on the wall between us. I lay in the water and felt it there, an hour at least. Like a moth on a lamp.
+@endif
 Tobin[lord]: I remember.
 Vola: You were sweet. I liked you sweet.
 Vola[smile]: I like you better now.
@@ -1768,6 +1813,7 @@ Vola[wild]: Oh. Oh, yes. Look at you.
 Holt[hurt]: Lad.
 Tobin[war]: Don't.
 Holt[hurt]: I'm going to. You told her once you wanted someone waiting at home, when it was all done. She called you dull for it.
+@amb holt 0.3 2
 Holt[hurt]: I'd have waited, lad. If you'd wanted. I'd have been that, for you. I've no one else.
 > Tobin's hand was shaking on the hilt.
 Vola[cold]: Tobin. Now, please.
@@ -1787,6 +1833,7 @@ Holt[hurt]: [color=#ffffff]Get her on the throne.[/color]
 @hide holt fade=0
 @fade in 2.0
 @tint #b8b0c0 1
+@amb holt 0 4
 > The marks drank Holt too.
 > Not cruelty, this time. Something they did not know what to do with. Five months of walking side by side in the mud. A flask passed across a bed. A knife cutting him loose. [i]I'd have waited, lad.[/i]
 > It hit the cruelty already there, and it was like water thrown on hot iron.
@@ -1816,7 +1863,11 @@ Vola[smile]: Well. Why not? For old times' sake.
 @sfx boom
 @shake 4 0.6
 @move tobin 258 0.6
+@amb tobin 0.35 0.5
 > It was not her fire, and it was not the marks. It was older than that. It was the thing in him that had said [i]someone waiting at home[/i] in the steam of a copper bath, and been called dull.
+@if seen_door
+> The thing that had stood in a cold inn room with its hand on the latch, once, and taken it away.
+@endif
 > He hit her at the top of the steps and drove her backward and down with all the terrible strength she had poured into him over that whole long winter.
 > She came down onto the throne of the kingdom she had built, hard, and he came down with her.
 @amb heart 0 0.1
@@ -1836,6 +1887,8 @@ Vola[smile]: Well. Why not? For old times' sake.
 @glow throne 266 104 #e8f0ff 90 a=0.6 flicker
 > The throne woke up.
 > Every rune hidden in the grain beneath the gilt, laid there over eleven frantic days and nights, blazed up white. Not red. Not gold. A cold, clean, terrible white, like frost on a winter morning.
+@amb tobin 0 1
+@cg cg_bind 0.8
 > It came up like chains. Like roots. It bound her wrists to the arms of the throne, and her waist, and her throat. And it bound Tobin too, because his body was against hers and his marks were written in her ink, and the throne could not tell where one of them stopped and the other began.
 @sfx boom
 @shake 5 2.5
@@ -1859,6 +1912,7 @@ Vola: And here I thought you were dull.
 # =====================================================================
 @bg cellar_dark
 @amb choir 0 1
+@amb drip 0.5 2
 @amb wind 0.25 2
 @amb drone 0.2 3
 @tint #8090b0
@@ -1873,6 +1927,7 @@ Vola: And here I thought you were dull.
 > He did not waste it.
 @sprite aldric aldric
 @move aldric 220 6.0
+@amb drip 0 1
 @bg manor_dark
 @amb wind 0.3 2
 @show aldric aldric 60 162
@@ -1881,15 +1936,37 @@ Vola: And here I thought you were dull.
 @show f3 favorite 250 162
 > The fires were out, every one. The iron-skinned things were gone, back through whatever doors she had called them out of.
 > Only the men were left. Her old favorites, standing in the dark halls where they had stood when the fires died, staring at their own hands. The gray marks on their throats fading to nothing as he watched.
-@if hall_looked>=2
-> On the walls the portraits hung in the dark. With no fire behind them, the burned places were only holes. Only canvas, and old stone.
-@endif
-@if !holt_flask
-> Upstairs, in a soldier's empty room, a dented tin flask still stood on the table, half full. Nobody had touched it all winter.
-@endif
 Old man: Sire?
 > He knew that one. He had known him seventy years ago, on a battlefield, before she found either of them.
+> He should go. Every hour counted now. But he had not seen these rooms in thirty years.
+@explore actor=aldric min=20 max=300 speed=26 hint="A D to move     E to look"
+@spot king 114 "A king in a red cloak"
+> A king in a red cloak, one hand on his sword. He had worn that cloak. He remembered the weight of it on the night she sat on his throne before him and made him kneel to be crowned.
+> He did not need the face to know whose it was. It was a hole.
+@if seen_king
+~ Someone had stood here not long ago and looked at this one last of all. There were boot-prints in the soot, a soldier's, turned toward it.
+@endif
+@spot others 207 "The other portraits"
+> Generals. Warlords. Kings. In the dark, with no fire behind them, the burned places were only holes. Only canvas, and old stone.
+@if hall_looked>=2
+~ Not ghosts after all. Only men she had finished with.
+@endif
+@spot newest 254 "The newest"
+> A young soldier in a plain coat, no face. And beside it, on a hook, one more: a young man in black and red, cut like a lord.
+> It still had its face.
+~ She had not finished with that one. She never would, now.
+@spot stairs 300 "The stairs up"
+> He went up as far as the soldiers' rooms, slowly, one hand on the wall.
+@if holt_flask
+> One room had a bed folded square, the corners sharp enough to cut. Nothing else.
+@else
+> One room had a bed folded square, the corners sharp enough to cut, and on the table a dented tin flask, half full. Nobody had touched it all winter.
+> He took it with him. He could not have said why.
+@set aldric_flask
+@endif
+@spot doors 22 "The doors" exit
 Aldric: Help me. I have to get to the capital.
+@endexplore
 @fade out 2
 @bg lirren fade=0
 @tint #ffffff
@@ -1945,12 +2022,19 @@ Aldric: But the room never will. Whatever comes off that chair, it comes off int
 @amb choir 0 0.1
 @wait 1.5
 @bg crypt fade=0
-@amb drone 0.25 2
+@amb drone 0.15 2
+@amb holt 0.3 3
 @tint #ffffff
 @fade in 2.0
 > Aldric the Red King died nine days later, in a narrow bed in a borrowed house at the edge of the ruined city.
 > He was buried beside his son. At his own request there was a third grave beside them, for an old soldier named Aldous Holt.
 > Aldric had never met him. But he had asked what the man had done, at the end, and they had told him, and he had said that was reason enough.
+@if aldric_flask
+> On the third grave, at his order, they left a dented tin flask, half full. Nobody in the city knew whose it had been. Aldric did, by then.
+@endif
+@if holt_flask
+> There was nothing of the soldier's to bury with him. What there was had gone into the sealed hall, cold, against the ribs of the man who had taken it.
+@endif
 @title No one ever lit a fire in the great hall again.
 @fade out 3
 
@@ -1964,6 +2048,7 @@ Aldric: But the room never will. Whatever comes off that chair, it comes off int
 @tint #ffffff
 @portrait Vola vola_furious
 @portrait Tobin tobin_lord_cold
+@cg cg_bind 0.1
 @fade in 4.0 #ffffff
 > Inside the room, there was no time. Only the white light, steady and endless as starlight. Only the throne. And the two of them on it, wrist to wrist and heart to heart.
 @shake 2 1.5
@@ -1977,6 +2062,7 @@ Aldric: But the room never will. Whatever comes off that chair, it comes off int
 > He felt himself growing stronger, while she grew tired.
 @wait 2
 > And at last, a long, long time later, she stopped fighting.
+@cg cg_stay 3.0
 @amb choir 0.3 3
 > After a while, she lifted her head. The same face. But the fire in her eyes had banked low, the way a hearth banks at the end of a long night. In its place, something he had never seen there.
 > Something waiting to be told what to do.
@@ -1993,8 +2079,11 @@ Tobin: Say it properly.
 Vola: My lord.
 @flash #ffffff 2.5 a=1
 @glow blaze 160 100 #ffffff 200 a=0.5 flicker
+@cg off 0.6
 > And the marks on his body blazed up so bright that outside, in the dark ruined city, masons looked up at the sealed walls of the palace and saw white light leaking through the seams, and crossed themselves, and looked away.
 @unglow blaze fade=3
+@cg cg_stay 2.0
+@amb vola 0.35 4
 @portrait Vola vola_laugh
 ~ Inside, where he could not see, Vola Cloven was screaming with joy.
 ~ He had simply sat there and let her rage herself hoarse, the way she had once let him whimper on a bed in an inn. Patient. Unbothered. Watching.
@@ -2006,6 +2095,7 @@ Vola: My lord.
 ~ [i]Good[/i], she thought. Take it. Take everything. Let me see how you burn.
 ~ She decided she was going to be very bad at kneeling for a very long time. She already knew exactly how he would look at her when she was.
 @wait 1.5
+@amb vola 0 4
 > Somewhere far above, the world went on. Kings were crowned in another hall, and died, and were forgotten. The capital was rebuilt. Children grew up hearing the old story of the sealed hall and did not believe it. In Lirren, the vineyards came into leaf every spring.
 > Inside, in the white light, on the throne of a kingdom that had forgotten them, Tobin Marsh drew Vola Cloven close against his chest and laid his marked hand on the back of her neck.
 @if coat_held

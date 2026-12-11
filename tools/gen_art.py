@@ -1188,6 +1188,291 @@ def _():
     Canvas(320, 180, hx("#f2f6ff")).save(f"{OUT}/bg/white.png")
 
 
+# ================================================================== CGs
+# Full-screen illustrations for the moments the story turns on. Drawn as
+# lit silhouettes: a soft-volume shading from each shape's own outline,
+# a key light, and a rim, all dithered.
+
+from PIL import ImageFilter
+
+
+def vol(c, mask, ramp, light_dir=(-0.6, -0.8), base=0.18, gain=0.75, blur=4.0, extra=None, rim=None, rim_dir=None, rim_w=0.6):
+    """Shade a silhouette as if it had volume, lit from light_dir (x, y; screen space)."""
+    # the softness scales with the shape, so big forms read as round, not flat
+    blur = max(blur, math.sqrt(max(mask.sum(), 1)) / 5.0)
+    m = Image.fromarray((mask * 255).astype(np.uint8), "L").filter(ImageFilter.GaussianBlur(blur))
+    b = np.array(m, dtype=float) / 255.0
+    gy, gx = np.gradient(b)
+    nx, ny = -gx, -gy
+    ln = np.sqrt(nx * nx + ny * ny) + 1e-6
+    lx, ly = light_dir
+    ll = np.sqrt(lx * lx + ly * ly)
+    lam = np.clip((nx * lx + ny * ly) / (ln * ll), 0, 1) * np.clip(ln * blur * 4, 0, 1)
+    t = base + gain * (0.45 * b + 0.75 * lam)
+    if extra is not None:
+        t = t + extra
+    c.paint(mask, np.clip(t, 0, 1), ramp)
+    if rim is not None:
+        rx, ry = rim_dir or light_dir
+        rl = np.sqrt(rx * rx + ry * ry)
+        facing = (nx * rx + ny * ry) / (ln * rl)
+        edge = mask & ~np.roll(mask, (int(round(-ry / rl)), int(round(-rx / rl))), axis=(0, 1))
+        inner = mask.copy()
+        for dy, dx in ((-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+            inner &= np.roll(mask, (dy, dx), axis=(0, 1))
+        edge2 = mask & ~inner & (facing > rim_w)
+        c.solid((edge & (facing > 0.1)) | (edge2 & (bayer(c.h, c.w) > 0.45)), rim)
+    return b
+
+
+def snow_streaks(c, n, seed, ang=(-2.2, 1.0), cols=(SNOW[5], SNOW[6], SNOW[7]), ln=(3, 9)):
+    rng = random.Random(seed)
+    for _ in range(n):
+        x, y = rng.randrange(c.w), rng.randrange(c.h)
+        L = rng.randint(*ln)
+        col = rng.choice(cols)
+        for k in range(L):
+            c.px(int(x + ang[0] * k / 2.4), int(y + ang[1] * k / 2.4), col)
+
+
+def hair_strands(c, root, n, length, ang, wave, seed, ramp, width=3, spread=0.5, curl=0.0):
+    """Long flowing hair as many thin wavy strands (dark ramp with sheen)."""
+    rng = random.Random(seed)
+    mask = np.zeros((c.h, c.w), bool)
+    sheen = np.zeros((c.h, c.w), bool)
+    for i in range(n):
+        a = ang + rng.uniform(-spread, spread)
+        x, y = root[0] + rng.uniform(-width, width), root[1] + rng.uniform(-width, width)
+        L = length * rng.uniform(0.65, 1.0)
+        ph = rng.uniform(0, 6.3)
+        for k in range(int(L)):
+            aa = a + math.sin(k * wave + ph) * 0.35 + curl * k / L
+            x += math.cos(aa)
+            y += math.sin(aa)
+            xi, yi = int(x), int(y)
+            th = max(1, int(3 * (1 - k / L)) + 1)
+            for d in range(th):
+                if 0 <= xi < c.w and 0 <= yi + d < c.h:
+                    mask[yi + d, xi] = True
+            if k % 9 == (i % 9) and 0 <= xi < c.w and 0 <= yi < c.h:
+                sheen[yi, xi] = True
+    c.solid(mask, ramp[0])
+    c.solid(mask & (bayer(c.h, c.w) > 0.8), ramp[1])
+    c.solid(sheen & mask, ramp[2])
+    return mask
+
+
+@bg("cg_storm")
+def _():
+    # Chapter One: following her into the white. Wide, for a slow pan.
+    c = Canvas(480, 180)
+    sky = noise2(480, 180, 60, 7)
+    c.paint(c.rect(0, 0, 480, 180), np.clip(0.18 + 0.35 * (c.yy / 180) + sky * 0.25, 0, 1), NIGHT[2:9])
+    hz = ridge(480, 118, 6, 3, 0.7)
+    far = c.yy > hz[c.xx]
+    c.paint(far, np.clip(0.35 + noise2(480, 180, 20, 9) * 0.3 + (c.yy - 118) / 140, 0, 1), SNOW)
+    near = c.yy > ridge(480, 150, 8, 5, 1.2)[c.xx]
+    c.paint(near, np.clip(0.55 + noise2(480, 180, 14, 4) * 0.35 + light(c, 330, 40, 300) * 0.2, 0, 1), SNOW)
+    # the two soldiers, small, far behind her
+    for fx, fh in ((96, 15), (120, 14)):
+        f = c.poly([(fx - 3, 150), (fx - 2, 150 - fh + 4), (fx + 2, 150 - fh + 4), (fx + 3, 150)]) | c.ellipse(fx, 150 - fh + 3, 2, 2)
+        c.solid(f, NIGHT[3])
+    # her: hooded, coat whipping, a step ahead of everything
+    cx, top, base = 330, 34, 168
+    coat = c.poly([(cx - 22, top + 30), (cx - 12, top + 14), (cx + 10, top + 12), (cx + 20, top + 30), (cx + 26, base - 20),
+                   (cx + 30, base), (cx - 8, base - 4), (cx - 50, base - 10), (cx - 70, base - 26), (cx - 44, base - 40), (cx - 28, top + 62)])
+    hood = c.ellipse(cx - 2, top + 14, 15, 16) | c.poly([(cx - 17, top + 14), (cx - 4, top - 6), (cx + 13, top + 10)])
+    body = coat | hood
+    vol(c, body, R("#05060b", "#0b0d16", "#141826", "#1f2638", "#2e3850", "#46536e"), light_dir=(0.8, -0.6), base=0.05, gain=0.55, blur=5,
+        rim=hx("#9eaabd"), rim_dir=(1, -0.4))
+    # hair streaming out of the hood with the wind, to the left
+    hair_strands(c, (cx - 12, top + 22), 46, 150, math.pi + 0.08, 0.06, 11, (hx("#07060c"), hx("#15121f"), hx("#3a3550")), width=4, spread=0.22)
+    # the sliver of a cheek, and one red eye looking back at you
+    cheek = c.poly([(cx - 12, top + 12), (cx - 8, top + 10), (cx - 7, top + 22), (cx - 11, top + 24)])
+    c.paint(cheek, np.clip(0.35 + (c.xx - (cx - 12)) / 10, 0, 1), R("#4a4e60", "#8a8ea0", "#c8c4cc", "#f1e6e1"))
+    c.solid(c.rect(cx - 10, top + 15, cx - 7, top + 16), hx("#ff2a2a"))
+    c.px(cx - 9, top + 15, hx("#ffb0a0"))
+    halo(c, cx - 9, top + 15, 18, hx("#ff3a2a"), 0.35)
+    snow_streaks(c, 900, 21)
+    snow_streaks(c, 140, 22, cols=(SNOW[7], WHITE[6]), ln=(8, 16))
+    darken(c, vignette(c, 1.3))
+    c.save(f"{OUT}/bg/cg_storm.png")
+
+
+@bg("cg_bath")
+def _():
+    # Chapter Four: over the rim of the copper tub.
+    c = Canvas(320, 180)
+    wall = np.clip(0.12 + light(c, 70, 70, 140) * 0.55 + light(c, 262, 70, 120) * 0.45 + noise2(320, 180, 8, 3) * 0.08, 0, 1)
+    c.paint(c.rect(0, 0, 320, 180), wall, LITWOOD)
+    for x in range(8, 320, 22):
+        c.solid(c.rect(x, 0, x + 1, 120), LITWOOD[1])
+    window_glow(c, 18, 14, 46, 50, col=R("#2c364b", "#3e4a61", "#56637c", "#76839b"), frame=LITWOOD[0])
+    for (x, y) in ((66, 84), (74, 80), (258, 82)):
+        c.solid(c.rect(x, y, x + 3, y + 14), hx("#e8dcc8"))
+        c.solid(c.rect(x + 1, y - 4, x + 2, y), WARM[10])
+        c.px(x + 1, y - 5, WARM[9])
+    # the tub: a great curve of copper across the lower frame
+    tub = c.ellipse(170, 230, 210, 110) & (c.yy > 118)
+    c.paint(tub, np.clip(0.2 + light(c, 70, 100, 200) * 0.45 + light(c, 260, 110, 150) * 0.4 + 0.15 * np.sin(c.xx / 9.0) ** 2, 0, 1), COPPER)
+    rim = c.ellipse(170, 230, 210, 110) & ~c.ellipse(170, 232, 206, 106) & (c.yy > 116)
+    c.solid(rim, COPPER[5])
+    water = c.ellipse(170, 236, 204, 112) & (c.yy > 121) & (c.yy < 128)
+    c.paint(water, 0.5, R("#3a1a0e", "#5c2a14", "#7a3c1c"))
+    # her: head tipped back on the rim, shoulders above the water
+    sh = c.poly([(120, 128), (128, 112), (150, 104), (196, 104), (218, 112), (226, 128)])
+    head = c.ellipse(170, 86, 17, 20)
+    neck = c.poly([(160, 100), (180, 100), (183, 110), (157, 110)])
+    skin = sh | neck
+    vol(c, skin, R("#3a2420", "#6a4440", "#9a7068", "#c8a49a", "#e8cfc6", "#f6ebe6"), light_dir=(-0.8, -0.4), base=0.2, gain=0.65, blur=5,
+        rim=hx("#ffd8b0"), rim_dir=(-1, -0.2))
+    # black wet hair: over the head and down over the rim, nearly to the floor
+    hmask = c.ellipse(170, 84, 19, 21) | c.poly([(150, 90), (190, 90), (196, 118), (144, 118)])
+    c.solid(hmask, hx("#07060c"))
+    hair_strands(c, (196, 112), 40, 90, 1.25, 0.09, 31, (hx("#07060c"), hx("#15121f"), hx("#5a4060")), width=5, spread=0.18)
+    hair_strands(c, (150, 104), 18, 40, 2.2, 0.1, 32, (hx("#07060c"), hx("#15121f"), hx("#5a4060")), width=4, spread=0.25)
+    # a sliver of face turned toward us: a cheekbone and one half-closed red eye
+    face = c.poly([(152, 80), (158, 72), (163, 74), (162, 96), (156, 98), (152, 92)])
+    c.paint(face, np.clip(0.4 + (c.xx - 152) / 16, 0, 1), R("#6a4440", "#c8a49a", "#f6ebe6"))
+    c.solid(c.rect(155, 82, 160, 83), hx("#120a0c"))
+    c.solid(c.rect(156, 83, 159, 84), hx("#ff2a2a"))
+    c.solid(c.rect(156, 92, 159, 93), hx("#9a3a44"))
+    # an arm laid along the rim, toward the candle
+    arm = c.poly([(214, 112), (250, 118), (292, 120), (300, 124), (290, 127), (248, 124), (212, 122)])
+    vol(c, arm, R("#3a2420", "#6a4440", "#9a7068", "#c8a49a", "#e8cfc6", "#f6ebe6"), light_dir=(0.5, -1), base=0.25, gain=0.6, blur=2,
+        rim=hx("#ffe0b8"), rim_dir=(0.2, -1))
+    halo(c, 260, 90, 80, WARM[9], 0.35)
+    halo(c, 72, 88, 90, WARM[9], 0.3)
+    # steam
+    st = noise2(320, 180, 26, 41) * np.clip(1 - c.yy / 170, 0, 1)
+    th = bayer(180, 320)
+    m = (st > 0.52) & (st - 0.52 > th * 0.4)
+    a = c.a[..., :3].astype(int)
+    a[m] = (a[m] * 0.6 + np.array([236, 214, 200]) * 0.4).astype(int)
+    c.a[..., :3] = a.astype(np.uint8)
+    darken(c, vignette(c, 1.2))
+    c.save(f"{OUT}/bg/cg_bath.png")
+
+
+@bg("chest")
+def _():
+    # Chapter Seven: her finger, his chest, the first line of ink.
+    # The marks (scripts/marks.gd) are drawn over this, out from (176, 98).
+    c = Canvas(320, 180)
+    c.paint(c.rect(0, 0, 320, 180), np.clip(light(c, 280, 40, 300) * 0.55 + noise2(320, 180, 30, 5) * 0.1, 0, 1), R("#050304", "#120606", "#220a0a", "#3a1210", "#5a1c14"))
+    torso = (c.poly([(84, 180), (78, 104), (88, 70), (112, 52), (150, 40), (202, 40), (240, 52), (264, 70), (274, 104), (268, 180)])
+             | c.ellipse(96, 82, 26, 30) | c.ellipse(256, 82, 26, 30))
+    neck = c.poly([(158, 0), (194, 0), (198, 26), (216, 44), (136, 44), (154, 26)])
+    skin_r = R("#1a0c08", "#2e160e", "#4a2618", "#6e3e28", "#94583a", "#b8754e", "#d49470", "#e8b090")
+    b = vol(c, torso | neck, skin_r, light_dir=(0.9, -0.3), base=0.05, gain=0.85, blur=9, rim=hx("#ffc890"), rim_dir=(1, -0.3),
+            extra=(c.xx - 176) / 420 + light(c, 300, 60, 260) * 0.25 - np.clip((c.yy - 120) / 200, 0, 0.3))
+    # the pectorals: two soft swells, shadowed beneath
+    for px_ in (136, 216):
+        under = c.ellipse(px_, 104, 40, 22) & ~c.ellipse(px_, 98, 40, 22) & torso
+        darken(c, under * 0.55)
+    # muscle and bone: collarbones, the line between the pectorals, ribs in shadow
+    for pts in ([(112, 52), (170, 62)], [(240, 52), (182, 62)]):
+        c.solid(c.line_mask(pts, 2) & (bayer(180, 320) > 0.3), hx("#6e3e28"))
+    c.solid(c.line_mask([(176, 66), (176, 150)], 1) & (bayer(180, 320) > 0.45), hx("#6e3e28"))
+    for pts in ([(96, 118), (160, 128)], [(256, 118), (192, 128)]):
+        c.solid(c.line_mask(pts, 1), hx("#6e3e28"))
+    darken(c, np.clip((180 - c.xx) / 260, 0, 1) * (torso | neck) * 0.6)
+    # her hand, from the left: pale, long, a dark sleeve; one fingertip on his heart
+    sleeve = c.poly([(0, 150), (0, 112), (62, 108), (98, 116), (100, 140), (60, 160)])
+    vol(c, sleeve, R("#120408", "#240810", "#3a0c18", "#5a1424", "#7a1e30"), light_dir=(0.6, -1), base=0.15, gain=0.5, blur=4, rim=hx("#a8364a"))
+    hand = c.poly([(96, 114), (124, 104), (150, 98), (172, 97), (174, 100), (150, 104), (144, 110), (124, 122), (100, 138)])
+    fingers = c.poly([(140, 106), (160, 108), (162, 111), (140, 112)]) | c.poly([(136, 112), (152, 118), (152, 121), (134, 118)])
+    pale = R("#4a4e60", "#8a8ea0", "#c8c0c4", "#e8dede", "#f6f0ee")
+    vol(c, hand | fingers, pale, light_dir=(0.8, -0.8), base=0.25, gain=0.6, blur=2, rim=hx("#fff4f0"), rim_dir=(0.6, -1))
+    c.solid(c.rect(172, 97, 176, 100), hx("#140a10"))  # a black nail, on the mark's first point
+    halo(c, 176, 98, 30, hx("#ff3a2a"), 0.2)
+    darken(c, vignette(c, 1.2))
+    c.save(f"{OUT}/bg/chest.png")
+
+
+def throne_pair(mode):
+    """The two of them on the throne. mode: 'bind' (the white light takes them)
+    or 'stay' (long after: still, close, his hand on the back of her neck)."""
+    c = Canvas(320, 180)
+    bright = mode == "bind"
+    L = light(c, 160, 80, 260, 0.8)
+    c.paint(c.rect(0, 0, 320, 180), np.clip((0.3 if bright else 0.12) + L * (0.75 if bright else 0.45), 0, 1), WHITE if bright else R("#0a0c12", "#161a26", "#2a3040", "#46506a", "#7884a0", "#aab4cc"))
+    # walls of runed stone at the edges (the sealed room)
+    for y in range(0, 180, 12):
+        off = 0 if (y // 12) % 2 else 10
+        for x in range(off, 320, 20):
+            if abs(x - 160) > 70:
+                c.solid(c.rect(x, y, x + 1, y + 12) | c.rect(x, y, x + 20, y + 1), WHITE[2] if bright else hx("#1f2433"))
+    def profile(cx, cy, face, k=1.0):
+        # a head in profile, facing +1 (right) or -1 (left): skull, brow, nose, lips, chin, jaw, neck
+        pts = [(-9, -12), (-2, -15), (5, -13), (8, -8), (8, -4), (11, 1), (8, 2), (9, 5), (8, 7), (9, 9), (7, 12), (2, 13), (0, 16),
+               (1, 24), (-7, 24), (-7, 14), (-10, 6), (-11, -4)]
+        return c.poly([(cx + x * face * k, cy + y * k) for x, y in pts])
+
+    ink = R("#050409", "#0c0a12", "#16121f", "#241e30")
+    rimc = WHITE[6] if bright else hx("#b8c4dc")
+    # the throne, in profile at the right: a tall back and the seat
+    throne = c.poly([(212, 180), (212, 16), (224, 4), (236, 16), (236, 180)]) | c.rect(150, 128, 236, 138) | c.rect(150, 138, 158, 180)
+    vol(c, throne, WHITE[1:6] if bright else R("#141826", "#232a3c", "#3a4460", "#5a6688"), light_dir=(-1, -0.4), base=0.25, gain=0.5)
+    # him: seated, facing left, his back to the throne
+    him = (profile(186, 52, -1, 1.15)
+           | c.poly([(170, 78), (204, 74), (212, 92), (210, 128), (150, 128), (148, 140), (206, 142), (210, 126)])
+           | c.poly([(150, 128), (110, 126), (106, 140), (150, 142)])
+           | c.poly([(110, 128), (122, 128), (126, 180), (112, 180)]))
+    vol(c, him, ink, light_dir=(-0.8, -0.6), base=0.05, gain=0.45, rim=rimc, rim_dir=(-1, -0.3))
+    # her: on his lap, facing him, close enough to share a breath
+    her = (profile(160, 60, 1, 1.05)
+           | c.poly([(146, 82), (170, 80), (172, 100), (168, 124), (176, 128), (140, 130), (140, 100)])
+           | c.poly([(150, 124), (176, 124), (184, 134), (138, 136)]))
+    vol(c, her, ink, light_dir=(-0.8, -0.6), base=0.05, gain=0.45, rim=rimc, rim_dir=(-1, -0.3))
+    # her hair, down her back to the floor (in the binding, flaring)
+    hair_strands(c, (148, 56), 40, 120 if bright else 110, 1.75 if not bright else 2.6, 0.07, 77,
+                 (hx("#050409"), hx("#100c18"), hx("#3a3550") if not bright else WHITE[4]), width=6, spread=0.12 if not bright else 0.5)
+    # eyes: his on her; hers red, open in the binding, lowered after
+    c.px(177, 50, hx("#ff3a1a"))
+    c.px(168, 57 if bright else 58, hx("#ff2a2a") if bright else hx("#7a1212"))
+    # his arm around her: shoulder, forearm, the hand on the back of her neck
+    arm = c.poly([(176, 82), (184, 92), (160, 104), (146, 96), (142, 80), (150, 76), (154, 92)])
+    vol(c, arm, ink, light_dir=(-0.8, -0.6), base=0.08, gain=0.45, rim=rimc, rim_dir=(-1, -0.3))
+    hand = c.ellipse(149, 74, 6, 5)
+    vol(c, hand, R("#2e160e", "#4a2618", "#6e3e28", "#94583a"), light_dir=(-1, -0.5), base=0.2, gain=0.5, blur=1.5)
+    # his marks, burning red along the arm, over the hand, up his throat
+    rng = random.Random(5 if bright else 6)
+    pts = [(145, 72), (150, 78), (148, 90), (156, 100), (166, 98), (178, 88), (184, 70), (182, 62)]
+    for _ in range(170):
+        i = rng.randrange(len(pts) - 1)
+        f = rng.random()
+        x = int(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f + rng.randint(-2, 2))
+        y = int(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f + rng.randint(-2, 2))
+        if 0 <= x < 320 and 0 <= y < 180 and c.a[y, x, 3]:
+            c.px(x, y, hx("#ff3a1a") if rng.random() < 0.6 else hx("#ffb070"))
+    if bright:
+        # the runes, a white binding spiralling round them
+        for k in range(5):
+            for i in range(260):
+                a = i / 260 * math.pi * 2 + k * 1.3
+                r = 60 + k * 8 + 6 * math.sin(i / 7.0)
+                x, y = 168 + math.cos(a) * r, 100 + math.sin(a) * r * 0.42 - k * 10
+                if i % 4 != 0:
+                    c.px(int(x), int(y), WHITE[6] if i % 9 else hx("#b8d0ff"))
+        halo(c, 160, 110, 120, WHITE[6], 0.5)
+    else:
+        halo(c, 165, 100, 46, hx("#ff6a3a"), 0.25)
+        halo(c, 160, 70, 140, WHITE[4], 0.18)
+    darken(c, vignette(c, 1.1 if bright else 1.5))
+    return c
+
+
+@bg("cg_bind")
+def _():
+    throne_pair("bind").save(f"{OUT}/bg/cg_bind.png")
+
+
+@bg("cg_stay")
+def _():
+    throne_pair("stay").save(f"{OUT}/bg/cg_stay.png")
+
+
 # ================================================================ SPRITES
 OUTLINE = hx("#0a0810")
 SPRITES = {}
