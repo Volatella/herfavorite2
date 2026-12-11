@@ -2096,179 +2096,343 @@ def make_sprites(only=None):
 
 
 # ============================================================== PORTRAITS
+def hue_ramp(base, n=6, shadow="#2a0f24", light="#fff4dc"):
+    """Shadow → highlight ramp; shadows lean purple-red, highlights warm."""
+    b = np.array(base, float)
+    s = np.array(hx(shadow), float)
+    l = np.array(hx(light), float)
+    out = []
+    for i in range(n):
+        t = i / (n - 1)
+        if t < 0.62:
+            k = t / 0.62
+            col = s * (1 - k) ** 1.2 * 0.85 + b * (1 - (1 - k) ** 1.2 * 0.85)
+            col = s + (b - s) * (0.25 + 0.75 * k)
+        else:
+            k = (t - 0.62) / 0.38
+            col = b + (l - b) * 0.45 * k
+        out.append(tuple(int(max(0, min(255, v))) for v in col))
+    return out
+
+
+LIGHT = np.array([0.62, -0.5, 0.6])
+LIGHT = LIGHT / np.linalg.norm(LIGHT)
+
+
+def sphere_shade(c, cx, cy, rx, ry, flat=0.0):
+    nx = np.clip((c.xx - cx) / rx, -1, 1)
+    ny = np.clip((c.yy - cy) / ry, -1, 1)
+    nz = np.sqrt(np.clip(1 - nx ** 2 * 0.8 - ny ** 2 * 0.8, 0.05, 1))
+    d = (nx * LIGHT[0] + ny * LIGHT[1] + nz * LIGHT[2]) / np.sqrt(nx ** 2 + ny ** 2 + nz ** 2)
+    return np.clip(d * (1 - flat) + flat * 0.6, 0, 1)
+
+
+def cel(c, mask, t, ramp, steps=None, seam=0.06):
+    """Quantise a 0..1 light value into the ramp with a thin dithered seam
+    between bands (no checkerboards over whole areas)."""
+    n = len(ramp)
+    v = np.clip(t, 0, 0.999) * n
+    lo = np.floor(v)
+    frac = v - lo
+    b = bayer(c.h, c.w)
+    up = (frac > 0.84) & (b > 0.5)
+    idx = np.clip(lo + up, 0, n - 1).astype(int)
+    for i in range(n):
+        m = mask & (idx == i)
+        c.solid(m, ramp[i])
+
+
 def portrait(p):
     c = Canvas(48, 48)
-    skin, skin_sh = PAL[p.get("skin", "warm")]
-    skin_dk = tuple(int(v * 0.62) for v in skin_sh)
+    skin_base = PAL[p.get("skin", "warm")][0]
+    SK = hue_ramp(skin_base, 6)
     hair, hair_hl = HAIR[p.get("hair", "brown")]
-    hair_dk = tuple(int(v * 0.5) for v in hair) if hair else None
-    cl = hx(p["cloth"][0]); cl_sh = hx(p["cloth"][1])
-    lx = p.get("light", 1)  # light from the right by default
-    ramp_skin = [skin_dk, skin_sh, skin]
-    t_face = np.clip((c.xx - 13) / 9.0 if lx > 0 else (36 - c.xx) / 9.0, 0, 1)
-
+    HR = None
+    if hair:
+        HR = [tuple(int(v * k) for v in hair) for k in (0.45, 0.7, 1.0)] + [hair_hl, tuple(min(255, int(v * 1.35 + 18)) for v in hair_hl)]
+    cl = hx(p["cloth"][0])
+    CL = hue_ramp(cl, 5, shadow="#06040a", light="#d8d0c8")
+    lash = hx("#120a10")
     hs = p.get("hair_style", "short")
+    cx, cy = 25, 21
+    head_sh = sphere_shade(c, cx + 1, cy - 1, 11, 13)
+
+    # -------------------------------------------------- hair behind the head
     if hair and hs in ("long", "long_wet"):
-        back = c.poly([(12, 12), (24, 4), (36, 8), (40, 22), (42, 48), (6, 48), (8, 26)])
-        c.paint(back, np.clip(0.2 + (c.xx - 6) / 60, 0, 1), [hair_dk, hair, hair_hl])
+        back = c.poly([(13, 10), (20, 3), (31, 3), (38, 9), (40, 22), (41, 36), (44, 48), (5, 48), (8, 36), (10, 22)])
+        t = sphere_shade(c, 24, 18, 18, 26) * 0.8
+        cel(c, back, t, HR[:4])
+        for sx in (9, 12, 39, 41):  # strand lines down the length
+            for y in range(24, 48):
+                x = sx + int(1.5 * math.sin(y * 0.35 + sx))
+                if back[y, x]:
+                    c.px(x, y, HR[0])
     if hs == "hood":
-        hood = c.poly([(6, 48), (8, 18), (14, 6), (26, 2), (38, 6), (44, 18), (44, 48)])
-        c.paint(hood, np.clip(0.15 + (c.xx - 6) / 70, 0, 1), [hx("#08070c"), cl_sh, cl])
-        for x in range(12, 40, 2):
-            c.px(x, 4 + abs(x - 26) // 5, hx("#d8e0ec"))
-    # shoulders & clothes
+        hood = c.poly([(5, 48), (7, 22), (12, 8), (24, 1), (36, 6), (43, 18), (45, 48)])
+        cel(c, hood, sphere_shade(c, 26, 18, 22, 28) * 0.7, CL)
+        inner = c.poly([(13, 46), (13, 18), (18, 9), (26, 6), (34, 10), (39, 20), (39, 46)])
+        c.solid(inner, hx("#06050a"))
+        for x in range(10, 42):
+            y = 3 + int(abs(x - 25) ** 1.25 / 4)
+            if hood[min(y, 47), x]:
+                c.px(x, y, hx("#e8eef6"));
+                if x % 3:
+                    c.px(x, y + 1, hx("#b8c4d4"))
+
+    # -------------------------------------------------- shoulders and clothes
+    shoulders = c.poly([(1, 48), (4, 41), (14, 36), (34, 36), (44, 41), (47, 48)])
     if p.get("bare"):
-        sh = c.poly([(2, 48), (6, 40), (16, 36), (32, 36), (42, 40), (46, 48)])
-        c.paint(sh, t_face, ramp_skin)
-        c.solid(c.poly([(4, 48), (10, 45), (38, 45), (44, 48)]), cl)
-        c.solid(c.line_mask([(30, 37), (33, 45)]), cl)
+        cel(c, shoulders, np.clip(0.25 + (c.xx - 4) / 50 + (48 - c.yy) / 60, 0, 1), SK[1:5])
+        # collarbones and the hollow of the throat
+        for (x0, y0, x1, y1) in ((14, 40, 21, 41), (29, 41, 36, 40)):
+            c.solid(c.line_mask([(x0, y0), (x1, y1)]), SK[1])
+        c.px(25, 40, SK[0]); c.px(24, 39, SK[1])
+        dress = c.poly([(2, 48), (6, 45), (20, 46), (25, 48)]) | c.poly([(25, 48), (31, 46), (42, 45), (46, 48)])
+        cel(c, dress, np.clip((c.xx - 2) / 46, 0, 1), CL[:4])
+        c.solid(c.line_mask([(33, 37), (35, 46)]), CL[1])  # a strap
+        c.solid(c.line_mask([(34, 37), (36, 46)]), CL[3])
     else:
-        sh = c.poly([(2, 48), (6, 39), (17, 35), (31, 35), (42, 39), (46, 48)])
-        c.paint(sh, np.clip((c.xx - 4) / 44, 0, 1), [cl_sh, cl_sh, cl])
+        cel(c, shoulders, np.clip(0.2 + (c.xx - 4) / 46, 0, 1), CL[:4])
+        for fx in (11, 37):  # folds at the shoulder seam
+            c.solid(c.line_mask([(fx, 42), (fx + (2 if fx > 25 else -2), 48)]), CL[0])
         if p.get("collar"):
-            c.solid(c.poly([(18, 35), (24, 42), (30, 35)]), hx(p["collar"]))
+            col = c.poly([(18, 36), (25, 43), (32, 36), (29, 36), (25, 40), (21, 36)])
+            cel(c, col, np.clip((c.xx - 18) / 14, 0, 1), hue_ramp(hx(p["collar"]), 4))
+        else:
+            c.solid(c.poly([(19, 36), (25, 41), (31, 36)]), CL[0])
     if p.get("open_shirt"):
-        c.paint(c.poly([(18, 36), (24, 48), (30, 36)]), t_face, ramp_skin)
+        v = c.poly([(19, 36), (25, 48), (31, 36)])
+        cel(c, v, np.clip(0.3 + (c.xx - 19) / 16, 0, 1), SK[1:5])
+        c.solid(c.line_mask([(25, 41), (25, 47)]), SK[1])
     if p.get("fur"):
-        c.paint(c.poly([(2, 48), (4, 38), (14, 34), (34, 34), (44, 38), (46, 48)]) & (c.yy > 34), np.clip(((c.xx * 7 + c.yy * 3) % 5) / 5, 0, 1), R("#2a2220", "#4a3c38", "#7a6a60"))
-    # neck
-    c.paint(c.rect(20, 28, 29, 38), t_face * 0.6, ramp_skin)
-    # face
+        fur = c.poly([(1, 48), (3, 40), (13, 35), (37, 35), (45, 40), (47, 48)]) & (c.yy > 35) & (c.yy < 44)
+        rng = random.Random(4)
+        FR = R("#1e1816", "#3a302c", "#5a4c46", "#8a7a70")
+        for y, x in np.argwhere(fur):
+            c.px(x, y, FR[min(3, int((x / 48) * 3 + rng.random() * 1.6))])
+
+    # -------------------------------------------------- neck
+    neck = c.poly([(19, 26), (31, 26), (31, 38), (25, 40), (19, 38)])
+    cel(c, neck, np.clip(0.35 + (c.xx - 19) / 30, 0, 1), SK[1:4])
+
+    # -------------------------------------------------- face
     jaw = p.get("jaw", "soft")
     pts = {
-        "soft": [(15, 13), (21, 8), (31, 9), (35, 15), (35, 24), (33, 30), (28, 35), (23, 35), (18, 31), (15, 24)],
-        "square": [(14, 13), (21, 7), (32, 8), (36, 15), (36, 26), (34, 32), (28, 36), (21, 36), (16, 31), (14, 24)],
-        "narrow": [(16, 13), (22, 8), (31, 9), (35, 15), (34, 24), (32, 30), (27, 35), (23, 35), (18, 31), (16, 24)],
+        "soft": [(15, 15), (19, 8), (26, 6), (33, 9), (36, 16), (36, 24), (35, 29), (31, 34), (26, 36), (21, 34), (17, 29), (15, 23)],
+        "square": [(14, 15), (18, 8), (26, 6), (34, 9), (37, 16), (37, 26), (35, 31), (30, 35), (23, 36), (19, 33), (16, 29), (14, 23)],
+        "narrow": [(16, 15), (19, 8), (26, 6), (33, 9), (36, 16), (35, 24), (33, 30), (29, 34), (25, 35), (21, 33), (17, 28), (16, 22)],
     }[jaw]
     face = c.poly(pts)
-    c.paint(face, t_face * 0.9 + 0.1, ramp_skin)
-    # jaw underside shadow
-    c.solid(face & (c.yy > 32) & (bayer(48, 48) > 0.4), skin_sh)
+    t = head_sh.copy()
+    t -= np.clip((c.yy - 31) / 12, 0, 0.15) * (c.xx < 23)  # the underside of the jaw turns away
+    cel(c, face, np.clip(t, 0, 1), SK[1:])
+    # cheekbone plane and the shadow beside the nose
+    cheek = c.ellipse(30, 25, 3, 2) & face
+    c.solid(cheek & (bayer(48, 48) > 0.55), SK[4])
+    # ear
+    ear = c.ellipse(16, 22, 2, 3.5)
+    cel(c, ear, np.full((48, 48), 0.35), SK[1:4])
+    c.px(16, 22, SK[1]); c.px(16, 23, SK[1])
 
-    # eyes
-    ey = 21
+    # -------------------------------------------------- eyes
+    ey = 20
     eyes = p.get("eyes", "open")
     iris = hx(p.get("iris", "#3a2414"))
-    lash = hx("#140c10")
-    for ex, w in ((21, 3), (28, 4)):
+    iris_dk = tuple(int(v * 0.45) for v in iris)
+    white = hx("#efe6e0")
+    for k, (ex, w) in enumerate(((20, 5), (29, 4))):
+        far = k == 1
+        # socket shade above the eye
+        c.solid(c.rect(ex + 1, ey - 2, ex + w - 1, ey - 1) & face & (bayer(48, 48) > 0.6), SK[2])
         if eyes == "closed":
             c.solid(c.rect(ex, ey + 1, ex + w, ey + 2), lash)
+            c.px(ex, ey, lash)
             continue
-        if eyes == "lowered":
-            c.solid(c.rect(ex, ey, ex + w, ey + 1), lash)
-            c.solid(c.rect(ex + 1, ey + 1, ex + w, ey + 2), iris)
-            continue
-        c.solid(c.rect(ex, ey - 1, ex + w, ey), lash)
-        if eyes == "half":
-            c.solid(c.rect(ex, ey, ex + w, ey + 1), lash)
-            c.solid(c.rect(ex + 1, ey + 1, ex + w - 1 + 1, ey + 2), iris)
+        if eyes in ("lowered", "half"):
+            c.solid(c.rect(ex, ey, ex + w, ey + 1), lash)  # heavy lid
+            c.solid(c.rect(ex + 1, ey + 1, ex + w - 1, ey + 2), white)
+            ix = ex + w - 3 + (0 if eyes == "half" else -1)
+            c.solid(c.rect(ix, ey + 1, ix + 2, ey + 2), iris)
+            if eyes == "lowered":
+                c.solid(c.rect(ex, ey + 2, ex + w, ey + 3), SK[2])
+            c.px(ex - 1 if not far else ex + w, ey, lash)
         else:
-            c.solid(c.rect(ex, ey, ex + w, ey + 2), hx("#e8e0dc"))
-            c.solid(c.rect(ex + w - 2, ey, ex + w, ey + 2), iris)
+            top = ey - (1 if eyes == "wide" else 0)
+            c.solid(c.rect(ex, top - 1, ex + w, top), lash)
+            c.px(ex - 1 if not far else ex + w, top - 1, lash)  # the outer flick
+            c.solid(c.rect(ex, top, ex + w, ey + 2), white)
+            ix = ex + w - 3 + (1 if far else 0)
+            c.solid(c.rect(ix, ey, ix + 2, ey + 2), iris)
+            c.px(ix + 1, ey + 1, iris_dk)
+            c.px(ix, ey, hx("#ffffff") if not p.get("glow") else hx("#ffd0b0"))
+            c.solid(c.rect(ex, ey + 2, ex + w, ey + 3) & face, SK[2])  # lower lid
         if p.get("glow"):
-            c.px(ex + w - 1, ey, hx("#ffb08a"))
-    # brows
+            c.px(ex + w - 1, ey + 1, hx("#ff6a4a"))
+    # -------------------------------------------------- brows
     if hair:
-        bc = hair if hair != HAIR["white"][0] else hx("#8a8682")
-        tilt = {"arched": -1, "flat": 0, "worried": 1, "hard": 1}[p.get("brow", "flat")]
-        c.solid(c.rect(20, ey - 4, 24, ey - 3), bc)
-        c.solid(c.rect(27, ey - 4 + (tilt if tilt < 0 else 0), 32, ey - 3 + (tilt if tilt < 0 else 0)), bc)
-        if p.get("brow") == "worried":
-            c.px(27, ey - 5, bc)
-        if p.get("brow") == "hard":
-            c.px(27, ey - 3, bc)
-    # nose
-    c.solid(c.rect(33, 22, 34, 27), skin_sh)
-    c.px(32, 27, skin_dk)
-    c.px(34, 26, skin)
-    # mouth
-    lip = hx(p.get("lip", "#a8584e"))
-    m = p.get("mouth", "flat")
-    my = 31
-    if m == "flat":
-        c.solid(c.rect(25, my, 31, my + 1), lip)
-    elif m == "smirk":
-        c.solid(c.rect(25, my, 31, my + 1), lip)
-        c.px(31, my - 1, lip); c.px(30, my - 1, lip)
-        c.px(26, my + 1, skin_sh)
-    elif m == "smile":
-        c.solid(c.rect(26, my, 30, my + 1), lip)
-        c.px(25, my - 1, lip); c.px(31, my - 1, lip)
-    elif m == "open":
-        c.solid(c.rect(25, my - 1, 31, my + 2), lip)
-        c.solid(c.rect(26, my, 30, my + 1), hx("#2a0a0a"))
-    elif m == "laugh":
-        c.solid(c.rect(24, my - 1, 32, my + 2), lip)
-        c.solid(c.rect(25, my, 31, my + 1), hx("#f0e8e0"))
-        c.px(24, my - 2, lip); c.px(31, my - 2, lip)
-    elif m == "frown":
-        c.solid(c.rect(26, my, 30, my + 1), lip)
-        c.px(25, my + 1, lip); c.px(30, my + 1, lip)
-    if p.get("red_lips"):
-        for x in range(25, 31):
-            if tuple(c.a[my, x, :3]) == lip:
-                c.px(x, my, hx("#b8202a"))
+        bc = hair if hair != HAIR["white"][0] else hx("#9a9692")
+        bc_dk = tuple(int(v * 0.6) for v in bc)
+        brow = p.get("brow", "flat")
+        # (near brow, far brow) as point lists from the outer end to the inner end
+        shapes = {
+            "flat": ([(19, 16), (24, 16)], [(29, 16), (33, 16)]),
+            "arched": ([(19, 17), (21, 15), (24, 16)], [(29, 16), (31, 15), (33, 16)]),
+            "hard": ([(19, 16), (22, 16), (24, 17)], [(29, 17), (31, 16), (33, 16)]),
+            "worried": ([(19, 17), (22, 16), (24, 15)], [(29, 15), (31, 16), (33, 17)]),
+            "raised": ([(19, 15), (21, 14), (24, 15)], [(29, 15), (31, 14), (33, 15)]),
+        }[brow]
+        # brows sit between hair and skin in tone, so they read without shouting
+        mix = tuple(int(a * 0.7 + b_ * 0.3) for a, b_ in zip(bc, SK[1]))
+        for pts_ in shapes:
+            c.solid(c.line_mask(pts_), mix)
+            c.px(pts_[-1][0] - 1, pts_[-1][1], bc_dk if brow in ("hard", "worried") else mix)
 
-    # front hair
+    # -------------------------------------------------- nose
+    c.solid(c.line_mask([(33, 20), (34, 25)]), SK[2])
+    c.solid(c.rect(34, 25, 36, 27), SK[3])
+    c.px(36, 26, SK[3]); c.px(35, 25, SK[5])  # the tip catching light
+    c.px(33, 27, SK[0]); c.px(34, 27, SK[1])  # nostril
+    c.solid(c.rect(30, 28, 34, 29) & face, SK[2])  # shadow under the nose
+
+    # -------------------------------------------------- mouth
+    lip = hx(p.get("lip", "#a8584e"))
+    LP = hue_ramp(lip, 4)
+    m = p.get("mouth", "flat")
+    my = 30          # two pixels under the nose, well clear of the chin
+    mx0, mx1 = 26, 31  # turned three-quarters: the mouth sits toward the nose side
+    dark = hx("#2a080c")
+    teeth = hx("#ece2d8")
+    def lips(y_top, y_bot):
+        # a soft upper lip (shadowed) over a fuller, lit lower lip
+        c.solid(c.rect(mx0, y_bot, mx1 - 1, y_bot + 1), LP[2])
+        c.px(mx0 + 2, y_bot, LP[3])
+    if m == "flat":
+        c.solid(c.rect(mx0, my, mx1, my + 1), LP[1])
+        c.px(mx0 - 1, my, SK[2]); c.px(mx1, my, SK[2])          # corners fade into the skin
+        lips(my, my + 1)
+    elif m == "smirk":
+        c.solid(c.rect(mx0, my, mx1 - 1, my + 1), LP[1])
+        c.px(mx1 - 1, my - 1, LP[1]); c.px(mx1, my - 1, SK[2])   # one corner lifts
+        lips(my, my + 1)
+    elif m == "smile":
+        c.solid(c.rect(mx0 + 1, my, mx1 - 1, my + 1), LP[1])
+        c.px(mx0, my - 1, LP[1]); c.px(mx1 - 1, my - 1, LP[1])
+        c.px(mx0 - 1, my - 1, SK[2]); c.px(mx1, my - 2, SK[2])
+        lips(my, my + 1)
+    elif m == "laugh":
+        c.solid(c.rect(mx0, my - 1, mx1, my + 2), dark)
+        c.solid(c.rect(mx0, my - 1, mx1, my), teeth)
+        c.px(mx0 - 1, my - 2, LP[1]); c.px(mx1, my - 2, LP[1])
+        c.solid(c.rect(mx0, my + 2, mx1, my + 3), LP[2])
+    elif m == "frown":
+        c.solid(c.rect(mx0 + 1, my, mx1 - 1, my + 1), LP[1])
+        c.px(mx0, my + 1, LP[1]); c.px(mx1 - 1, my + 1, LP[1])
+        c.px(mx0 + 2, my + 2, SK[2])
+    elif m == "open":
+        c.solid(c.rect(mx0 + 1, my - 1, mx1 - 1, my + 2), dark)
+        c.solid(c.rect(mx0 + 1, my - 1, mx1 - 1, my), LP[1])
+        c.px(mx0 + 2, my, teeth)
+        c.solid(c.rect(mx0 + 1, my + 2, mx1 - 1, my + 3), LP[2])
+    elif m == "parted":
+        c.solid(c.rect(mx0, my - 1, mx1, my), LP[1])
+        c.solid(c.rect(mx0 + 1, my, mx1 - 1, my + 1), dark)
+        c.solid(c.rect(mx0, my + 1, mx1, my + 2), LP[2]); c.px(mx0 + 2, my + 1, LP[3])
+    elif m == "grit":
+        c.solid(c.rect(mx0, my - 1, mx1, my + 2), LP[0])
+        c.solid(c.rect(mx0, my, mx1, my + 1), teeth)
+        for x in (mx0 + 1, mx0 + 3):
+            c.px(x, my, hx("#a89a90"))
+    if p.get("red_lips"):
+        for y in range(my - 1, my + 3):
+            for x in range(24, 33):
+                if tuple(c.a[y, x, :3]) in (LP[1], LP[2]):
+                    c.px(x, y, hx("#b8202a"))
+    # chin highlight
+    c.px(28, 34, SK[4]); c.px(29, 34, SK[4])
+
+    # -------------------------------------------------- front hair
     if hair:
         if hs in ("long", "long_wet", "hood", "up"):
-            bangs = c.poly([(14, 15), (17, 7), (26, 4), (35, 8), (37, 14), (32, 11), (27, 10), (22, 12), (18, 17), (17, 28), (15, 30)])
-            c.paint(bangs, np.clip(0.3 + (c.xx - 14) / 30 + ((c.xx + c.yy) % 5 == 0) * 0.3, 0, 1), [hair_dk, hair, hair_hl])
+            # a centre part, the hair falling in two curtains
+            crown = c.poly([(14, 16), (15, 9), (20, 4), (26, 3), (32, 5), (37, 10), (38, 16), (35, 12), (30, 9), (26, 8), (22, 10), (18, 14), (17, 22), (15, 26)])
+            t = sphere_shade(c, 27, 6, 14, 10)
+            cel(c, crown, t, HR)
+            # a sheen arc across the crown
+            for x in range(18, 34):
+                y = 6 + int(((x - 26) / 8) ** 2 * 2.5)
+                if crown[y, x] and x % 3:
+                    c.px(x, y, HR[4] if 22 < x < 31 else HR[3])
+            c.solid(c.line_mask([(26, 4), (24, 9)]), HR[0])  # the part
             if hs != "up":
-                strand = c.poly([(34, 10), (37, 14), (38, 24), (36, 30), (35, 18)])
-                c.paint(strand, 0.5, [hair_dk, hair, hair_hl])
+                lock = c.poly([(34, 10), (38, 15), (39, 26), (38, 36), (36, 42), (35, 30), (36, 20)])
+                cel(c, lock, np.clip(0.3 + (c.xx - 34) / 8, 0, 1), HR[:4])
+                lock2 = c.poly([(16, 14), (15, 24), (14, 34), (12, 40), (12, 28), (13, 18)])
+                cel(c, lock2, np.full((48, 48), 0.25), HR[:3])
             if hs == "up":
-                c.paint(c.ellipse(19, 6, 8, 5), 0.5, [hair_dk, hair, hair_hl])
-                c.solid(c.line_mask([(12, 2), (28, 8)]), hx("#5a5a64"))
+                bun = c.ellipse(18, 6, 7, 5)
+                cel(c, bun, sphere_shade(c, 20, 4, 7, 5), HR)
+                c.solid(c.line_mask([(10, 1), (27, 9)]), hx("#6a6a74"))  # the iron needle
+                c.px(27, 9, hx("#9a9aa4"))
         elif hs == "short":
-            cap = c.poly([(13, 18), (14, 9), (21, 5), (30, 5), (36, 9), (37, 14), (33, 11), (28, 12), (24, 11), (19, 13), (17, 20)])
-            c.paint(cap, np.clip(0.3 + (c.xx - 13) / 30 + ((c.xx * 3 + c.yy) % 4 == 0) * 0.3, 0, 1), [hair_dk, hair, hair_hl])
-            c.solid(c.rect(15, 18, 18, 26) & face, hair)
+            cap = c.poly([(13, 20), (13, 11), (18, 5), (25, 3), (32, 4), (37, 9), (38, 14), (35, 12), (33, 15), (31, 11), (28, 14), (26, 11), (23, 14), (20, 12), (18, 16), (17, 23), (15, 25)])
+            cel(c, cap, sphere_shade(c, 28, 6, 13, 10), HR)
+            for x0 in (20, 25, 30, 34):  # tousled locks
+                c.solid(c.line_mask([(x0, 5), (x0 + 2, 10)]) & cap, HR[1])
+                c.px(x0 + 1, 6, HR[4])
+            c.solid(c.rect(15, 18, 17, 26) & face, HR[1])  # sideburn
         elif hs == "receding":
-            cap = c.poly([(13, 20), (14, 11), (20, 7), (24, 7), (19, 12), (17, 22)])
-            c.paint(cap, 0.5, [hair_dk, hair, hair_hl])
+            cap = c.poly([(13, 22), (14, 12), (19, 7), (23, 7), (19, 12), (17, 24)])
+            cel(c, cap, np.full((48, 48), 0.5), HR)
+            c.solid(c.line_mask([(23, 9), (30, 8)]) & face, SK[4])  # shine on the scalp
         elif hs == "white_long":
-            cap = c.poly([(12, 30), (13, 10), (22, 5), (31, 6), (36, 10), (30, 9), (22, 11), (17, 16), (16, 34)])
-            c.paint(cap, np.clip(0.3 + (c.xx - 13) / 30, 0, 1), [hair_dk, hair, hair_hl])
-            beard = c.poly([(19, 30), (24, 34), (31, 33), (35, 28), (34, 38), (28, 44), (22, 42)])
-            c.paint(beard, np.clip(0.4 + (c.xx - 19) / 30, 0, 1), [hair_dk, hair, hair_hl])
+            cap = c.poly([(12, 34), (12, 12), (18, 5), (26, 4), (33, 6), (37, 11), (30, 9), (23, 10), (18, 15), (16, 36)])
+            cel(c, cap, sphere_shade(c, 26, 8, 14, 18), HR)
+            beard = c.poly([(19, 29), (24, 34), (31, 33), (35, 27), (35, 36), (31, 43), (25, 46), (20, 41)])
+            cel(c, beard, np.clip(0.3 + (c.xx - 19) / 22, 0, 1), HR)
+            for x in range(21, 34, 2):
+                c.solid(c.line_mask([(x, 35), (x - 1, 43)]) & beard, HR[1])
+            c.solid(c.line_mask([(25, 31), (31, 31)]), HR[2])  # moustache
 
-    # details
+    # -------------------------------------------------- details
     if p.get("stubble"):
-        for (x, y) in [(x, y) for x in range(22, 34) for y in range(28, 35)]:
-            if face[y, x] and bayer(48, 48)[y, x] > 0.6:
-                c.px(x, y, skin_sh)
+        b = bayer(48, 48)
+        zone = face & (c.yy > 27) & ~(c.rect(24, 30, 33, 33))
+        c.solid(zone & (b > 0.55), SK[2])
     if p.get("wrinkles"):
-        for (x0, y0, x1, y1) in ((20, 25, 23, 26), (29, 25, 32, 26), (24, 15, 30, 15), (31, 28, 32, 30)):
-            c.solid(c.line_mask([(x0, y0), (x1, y1)]), skin_sh)
+        for seg in (((19, 24), (22, 25)), ((31, 24), (33, 25)), ((22, 12), (28, 12)), ((23, 14), (27, 14)), ((33, 28), (34, 31))):
+            c.solid(c.line_mask(list(seg)) & face, SK[2])
     if p.get("blush"):
-        c.solid(c.rect(29, 25, 32, 26) | c.rect(20, 25, 22, 26), hx("#e08078"))
+        c.solid((c.ellipse(31, 25, 2.5, 1.2) | c.ellipse(21, 25, 2, 1.1)) & face, hx("#e8857a"))
     if p.get("marks"):
         rng = random.Random(p.get("mark_seed", 3))
         glow = [hx("#ff3a1a"), hx("#ff7a2a"), hx("#c41a10")]
-        # curls up the throat, nearly to the jaw (and further, later)
-        paths = [[(22, 47), (21, 43), (23, 40), (21, 37)], [(27, 47), (28, 43), (26, 40), (27, 37)]]
+        paths = [[(22, 47), (21, 44), (23, 41), (21, 38)], [(28, 47), (29, 44), (27, 41), (28, 38)]]
         if p["marks"] >= 2:
-            paths += [[(21, 37), (23, 33), (19, 30)], [(27, 37), (29, 34)]]
-        if p["marks"] >= 2:
-            paths += [[(17, 30), (16, 26), (18, 22), (17, 18)], [(33, 33), (35, 29), (34, 26)], [(10, 48), (12, 42), (16, 40)]]
+            paths += [[(21, 38), (22, 34), (19, 30)], [(28, 38), (30, 35)],
+                      [(18, 30), (17, 26), (18, 22), (17, 18)], [(34, 33), (36, 29), (35, 26)], [(10, 48), (12, 42), (16, 40)]]
         for path in paths:
             for (a, b) in zip(path, path[1:]):
-                c.solid(c.line_mask([a, b]) & (c.opaque()), rng.choice(glow))
+                m_ = c.line_mask([a, b]) & c.opaque()
+                c.solid(m_, rng.choice(glow))
+            x, y = path[-1]
+            c.px(x, y, hx("#ffd08a"))  # each line ends in a bright ember
     if p.get("blood"):
         rng = random.Random(p["blood"])
-        op = np.argwhere(face | c.rect(0, 36, 48, 48))
+        op = np.argwhere(face | c.rect(0, 37, 48, 48))
         for _ in range(p.get("blood_n", 18)):
             y, x = op[rng.randrange(len(op))]
             c.px(x, y, rng.choice(BLOOD[1:]))
-            if rng.random() < 0.4:
-                c.px(x, y + 1, BLOOD[2])
+            if rng.random() < 0.5 and y < 47:
+                c.px(x, y + 1, BLOOD[1])  # a drip
     if p.get("burn"):
-        burn = c.ellipse(18, 24, 4, 7) & face
-        c.paint(burn, np.clip(bayer(48, 48), 0, 1), R("#6a2a20", "#9a4a36", "#c86a52"))
-        c.solid(c.rect(19, ey - 1, 24, ey + 2), hx("#4a1a14"))  # swollen eye
+        burn = c.ellipse(19, 23, 4.5, 7) & face
+        cel(c, burn, np.clip(bayer(48, 48) * 0.8 + 0.1, 0, 1), R("#5a2018", "#8a3a2c", "#b85a46", "#d88068"))
+        c.solid(c.rect(20, ey - 1, 25, ey + 2), hx("#3a1410"))  # the eye swollen shut
+        c.solid(c.rect(20, ey, 25, ey + 1), hx("#1a0806"))
     if p.get("tears"):
-        c.solid(c.rect(31, 23, 32, 28), hx("#a8c8e8"))
+        for x, y0 in ((24, 23), (33, 22)):
+            c.solid(c.rect(x, y0, x + 1, y0 + 6), hx("#9cc0e4"))
+            c.px(x, y0 + 1, hx("#e8f4ff"))
     outline(c)
     return c
 
@@ -2288,12 +2452,16 @@ PORTRAITS = {
     "vola_soft": dict(VP, mouth="flat", eyes="lowered", brow="worried"),
     "vola_furious": dict(VP, mouth="open", brow="hard", blood=23, blood_n=10),
     "vola_bloody": dict(VP, mouth="smirk", eyes="half", brow="arched", blood=25, blood_n=24),
+    "vola_hungry": dict(VP, mouth="parted", eyes="half", brow="arched", red_lips=True),
+    "vola_cruel": dict(VP, mouth="smirk", eyes="half", brow="hard"),
     "vola_velvet": dict(VP, mouth="smirk", hair_style="up", fur=True, bare=False, cloth=("#14101a", "#0a080e")),
     "tobin": dict(TP, mouth="flat", brow="worried"),
     "tobin_blush": dict(TP, mouth="open", brow="worried", blush=True),
     "tobin_scared": dict(TP, mouth="open", brow="worried", eyes="open"),
     "tobin_smile": dict(TP, mouth="smile", brow="flat"),
     "tobin_cry": dict(TP, mouth="frown", brow="worried", tears=True, marks=1, open_shirt=True),
+    "tobin_longing": dict(TP, mouth="parted", eyes="lowered", brow="worried", blush=True),
+    "tobin_fear": dict(TP, mouth="open", eyes="wide", brow="raised"),
     "tobin_marked": dict(TP, mouth="flat", brow="flat", marks=1, open_shirt=True, jaw="square"),
     "tobin_lord": dict(TL, mouth="smirk", brow="hard"),
     "tobin_lord_cold": dict(TL, mouth="flat", brow="hard"),
@@ -2301,6 +2469,8 @@ PORTRAITS = {
     "tobin_break": dict(TL, mouth="open", brow="worried", blood=31, blood_n=26, tears=True),
     "holt": dict(HP, mouth="flat", brow="flat"),
     "holt_worried": dict(HP, mouth="frown", brow="worried"),
+    "holt_grim": dict(HP, mouth="grit", brow="hard"),
+    "holt_soft": dict(HP, mouth="smile", eyes="lowered", brow="worried"),
     "holt_hurt": dict(HP, mouth="flat", brow="worried", burn=True, blood=41, blood_n=20),
     "aldric": dict(skin="old", hair="white", iris="#3a6a8a", jaw="square", hair_style="white_long", wrinkles=True, cloth=("#5a5a60", "#3a3a40"), mouth="flat", brow="flat"),
     "king": dict(skin="pale", hair="graybrown", iris="#4a5a6a", jaw="soft", hair_style="receding", cloth=("#3a2a5a", "#241a3a"), collar="#d8d0c4", mouth="frown", brow="worried"),

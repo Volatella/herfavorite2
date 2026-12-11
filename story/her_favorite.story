@@ -402,7 +402,7 @@ Vola: But now here you are, with nothing between you and what you were staring a
 @wait 0.8
 Vola[cold]: Look at me.
 @still 3 ( keep your eyes down )
-Vola: Tobin. [i]Look at me.[/i]
+Vola[hungry]: Tobin. [i]Look at me.[/i]
 @prompt Lift your eyes.
 @face tobin left
 @cg cg_bath 1.2
@@ -599,7 +599,7 @@ Tobin: My lady. Why?
 Vola: Why? Oh, Tobin. Because I've decided I [i]adore[/i] you.
 Vola: You're sweet, and you're foolish, and you have such gentle hands. Somewhere in there I decided that you're mine.
 @whisper Mine.
-Vola[cold]: And I don't share what's mine. Not with anyone. Certainly not with some giggling little thing in a tavern corner.
+Vola[cruel]: And I don't share what's mine. Not with anyone. Certainly not with some giggling little thing in a tavern corner.
 Vola[smile]: There. Now you know. Doesn't that make you feel special?
 > She laughed, low and pleased, and let go of his throat. She patted his cheek, twice, the way you pat a good dog.
 Vola: Off you go. Close the door on your way out. And Tobin?
@@ -764,7 +764,7 @@ Vola: You sleep like a stone. Do you know, I've been at this nearly an hour, and
 > He looked down at himself. Lines of black ink spiraled out from over his heart, branching across his skin. When he looked straight at them they were only lines. At the edge of his sight they crawled, rearranging themselves into letters in no alphabet he had ever seen.
 Tobin: What are you doing?
 Vola: Marking you. So everyone knows. So you know. So that if you ever wander off, I'll always be able to find you again.
-Vola: Now. Hold still. This next part is delicate.
+Vola[hungry]: Now. Hold still. This next part is delicate.
 @amb heart 0.6 0.3
 @bpm 120
 @marks draw 0.6 6
@@ -776,7 +776,7 @@ Vola[pout]: Tobin, really. You're making the most dreadful noise. It's putting m
 Vola: I can't work like this. You'll make me smudge something, and then where will we be?
 Vola: Oh, never mind. We'll finish it at the manor. I have the proper tools there, and the proper room, and nobody will hear you whine.
 Vola[smile]: It's only half done, anyway. It'll hold till then.
-Tobin: Wait. My lady, please, you can't leave me...
+Tobin[fear]: Wait. My lady, please, you can't leave me...
 Vola[smile]: I'll send someone. Don't go anywhere.
 @amb heart 0.3 2
 @marks hide
@@ -789,13 +789,13 @@ Vola[smile]: I'll send someone. Don't go anywhere.
 > It was Holt who came. He stopped dead on the threshold and looked at the knots on the bedposts, at the bowl on the windowsill, at the black lines across Tobin's raw red chest.
 > Then he shut the door behind him and pulled out his knife.
 @move holt 145 1.6
-Holt: Hold still.
+Holt[grim]: Hold still.
 @portrait Tobin tobin_cry
 > Tobin laughed, a short, cracked, awful sound, and then he was crying, and he could not stop that either.
 > Holt cut him loose, carefully, and sat on the edge of the bed and waited. After a while he handed over his flask.
 @portrait Holt holt
 @amb holt 0.2 3
-Holt: Aldous.
+Holt[soft]: Aldous.
 Holt: My given name. Five months on this detail together, and you've never called me anything but Holt or sir. Seemed like the time.
 Tobin: Aldous. What is this? What did she do to me?
 Holt[worried]: You know what it is. You knew last night. She's picked you, lad. You're her favorite now.
@@ -1000,7 +1000,7 @@ Vola[smile]: Good.
 @bpm 112
 @move tobin 120 1.2 glide
 Vola[laugh]: Mm. Still shy. Even now, with that man's blood on your face. It's a sweet combination.
-Tobin: My lady...
+Tobin[longing]: My lady...
 Vola: Vola. In here, it's Vola.
 @choice
 * ~Vola.
@@ -1026,7 +1026,7 @@ Vola: I could do it again. It's been thirty years, and I've been so terribly bor
 > Some she makes great. Some she just keeps.
 ~ Which am I?
 @move tobin 200 1.0 glide
-Vola[smile]: Come here. Let me show you something.
+Vola[hungry]: Come here. Let me show you something.
 @hide tobin fade=0.3
 @hide vola fade=0.3
 @bg chest fade=0.6
@@ -1291,7 +1291,7 @@ Vola: Is not the king. A king's son only gets the crown when the king is dead, A
 Vola[smile]: He's downstairs. In the cellars, under the lake, where it's cold. I keep him cold. He hates it so.
 Vola: So I thought we might tidy up. Bring Aldric up into the light. Take his head off in the great square, in front of his son and the whole court. Then the son, of course.
 @whisper Mine.
-Vola: And then a new king. A proper one. Mine.
+Vola[cruel]: And then a new king. A proper one. Mine.
 Vola[laugh]: And since we'll have an army, and an army needs something to do... Lirren.
 @amb drip 0 1
 @bg lirren fade=1.2 keep
@@ -1843,7 +1843,7 @@ King: It's yours. It always was. I've known it for thirty years, sitting there w
 > Beside the king, Tobin saw Holt go still.
 Vola[smile]: In a moment. I'd like to watch something first.
 @face vola left
-Vola: Tobin, my sweet. Kill them. The king first, I think. So that Aldous can watch.
+Vola[cruel]: Tobin, my sweet. Kill them. The king first, I think. So that Aldous can watch.
 @amb heart 0.6 0.5
 @bpm 110
 @choice
