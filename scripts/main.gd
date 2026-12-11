@@ -2032,7 +2032,7 @@ func _explore(c: Dictionary, my_id: int) -> void:
 	var markers := {}
 	for sp in spots:
 		var m := Node2D.new()
-		m.position = Vector2(sp["x"], player.position.y - 46)
+		m.position = Vector2(sp["x"], player.position.y - player.texture.get_height() - 8)
 		m.z_index = 5
 		var dot := ColorRect.new()
 		dot.size = Vector2(2, 2)
@@ -2089,7 +2089,7 @@ func _explore(c: Dictionary, my_id: int) -> void:
 			var on: bool = not near.is_empty() and near["id"] == sp["id"]
 			var base_a := 0.35 if seen.has(sp["id"]) else 0.9
 			m.modulate.a = (1.0 if on else base_a) * (0.55 + 0.45 * sin(_t * 3.0 + sp["x"]))
-			m.position.y = player.position.y - 46 - (1 if sin(_t * 2.0 + sp["x"]) > 0.3 else 0)
+			m.position.y = player.position.y - player.texture.get_height() - 8 - (1 if sin(_t * 2.0 + sp["x"]) > 0.3 else 0)
 		if near.is_empty():
 			prompt_label.visible = false
 		else:

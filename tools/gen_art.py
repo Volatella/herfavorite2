@@ -1494,6 +1494,9 @@ HAIR = {
 }
 
 
+SPR_W, SPR_H = 28, 48
+
+
 def outline(c, col=OUTLINE):
     op = c.opaque()
     edge = np.zeros_like(op)
@@ -1515,208 +1518,354 @@ def leg(c, hip, foot, col, w=2):
             c.px(x + k, y, col)
 
 
+def shades(col):
+    """hl, base, shade, deep for one colour."""
+    col = np.array(col, dtype=float)
+    hl = np.clip(col * 1.22 + 14, 0, 255)
+    sh = col * 0.68
+    dp = col * 0.42
+    return [tuple(int(v) for v in x) for x in (hl, col, sh, dp)]
+
+
+def shade_part(c, mask, col, back=2, front=True, top=True, bottom=1, flip=False):
+    """Fill a body part, lit from the front and above: a dark band on the
+    back edge, a highlight on the front and top edges."""
+    if not mask.any():
+        return
+    hl, base, sh, dp = shades(col)
+    c.solid(mask, base)
+
+    def shift(m, dx, dy):
+        o = np.zeros_like(m)
+        h, w = m.shape
+        ys = slice(max(dy, 0), h + min(dy, 0)); yd = slice(max(-dy, 0), h + min(-dy, 0))
+        xs = slice(max(dx, 0), w + min(dx, 0)); xd = slice(max(-dx, 0), w + min(-dx, 0))
+        o[ys, xs] = m[yd, xd]
+        return o
+
+    bx = 1 if flip else -1  # the back is to the left when facing right
+    if back:
+        c.solid(mask & ~shift(mask, -bx * 1, 0), sh)
+        if back > 1:
+            inner = mask & ~shift(mask, -bx * back, 0) & shift(mask, -bx, 0)
+            c.solid(inner & ((c.xx + c.yy) % 2 == 0), sh)
+    if bottom:
+        c.solid(mask & ~shift(mask, 0, -1), dp if bottom > 1 else sh)
+    if front:
+        c.solid(mask & ~shift(mask, bx, 0) & shift(mask, 0, 1), hl)
+    if top:
+        c.solid(mask & ~shift(mask, 0, 1) & shift(mask, -bx, 0), hl)
+
+
+def dilate(m):
+    o = m.copy()
+    o[1:, :] |= m[:-1, :]; o[:-1, :] |= m[1:, :]
+    o[:, 1:] |= m[:, :-1]; o[:, :-1] |= m[:, 1:]
+    return o
+
+
+def ring(c, m):
+    """Dark line between a part and whatever is already drawn behind it."""
+    c.solid(dilate(m) & ~m & c.opaque(), OUTLINE)
+
+
+def limb(c, pts, w):
+    return c.line_mask(pts, width=w) | c.ellipse(pts[-1][0], pts[-1][1], w / 2 - 0.2, w / 2 - 0.2)
+
+
 def person(spec, frame):
-    c = Canvas(20, 36)
+    c = Canvas(SPR_W, SPR_H)
     pose = spec.get("pose", "walk")
     skin, skin_sh = PAL[spec.get("skin", "warm")]
     hair, hair_hl = HAIR[spec.get("hair", "brown")]
-    top, top_sh = hx(spec["top"][0]), hx(spec["top"][1])
+    top = hx(spec["top"][0])
     bot = hx(spec.get("legs", "#2a2630"))
-    bot_sh = tuple(int(v * 0.7) for v in bot)
     boots = hx(spec.get("boots", "#1a1416"))
     build = spec.get("build", "normal")
-    tx0, tx1 = {"slim": (8, 12), "normal": (7, 13), "broad": (6, 14)}[build]
     style = spec.get("style", "coat")
+    walk = pose == "walk"
+    # body sizes
+    sx0, sx1 = {"slim": (10, 18), "normal": (9, 19), "broad": (8, 20)}[build]
     oy = 0
-    if pose == "walk" and frame in (1, 3):
-        oy = 1
+    if walk and frame in (1, 3):
+        oy = -1          # the passing frames rise a little
     if pose == "sit":
-        oy = 4
-    if pose == "kneel":
         oy = 6
+    if pose == "kneel":
+        oy = 9
     if pose == "hang":
         oy = -1
-    hipy = 22 + oy
+    hip = 29 + oy
+    sh_y = 15 + oy       # shoulder line
+    cx = 14
 
-    # legs
-    if pose == "walk" or pose == "hang":
+    # ---------------------------------------------------------- legs
+    def boot(x, y, col, back_leg=False):
+        b = c.rect(x - 1, y - 2, x + 3, y + 1) | c.rect(x - 1, y - 3, x + 2, y - 2)
+        shade_part(c, b, col if not back_leg else tuple(int(v * 0.75) for v in col), back=1)
+
+    if walk or pose == "hang":
         if pose == "hang":
-            feet = ((9, 34), (11, 34))
+            feet = ((12, 46), (15, 46))
+            knees = ((12, 38), (15, 38))
         else:
-            feet = {0: ((9, 33), (11, 33)), 1: ((7, 33), (13, 33)), 2: ((10, 33), (11, 32)), 3: ((13, 33), (7, 33))}[frame]
-        back, front = feet
-        leg(c, (9, hipy), back, bot_sh)
-        leg(c, (11, hipy), front, bot)
-        for (fx, fy), col in ((back, tuple(int(v * 0.7) for v in boots)), (front, boots)):
-            if pose == "hang":
-                c.px(fx, fy, col); c.px(fx + 1, fy, col); c.px(fx + 1, fy + 1, col)
-            else:
-                c.solid(c.rect(fx, fy, fx + 3, fy + 2), col)
-                c.px(fx, fy - 1, col); c.px(fx + 1, fy - 1, col)
+            feet = {0: ((9, 46), (19, 46)), 1: ((13, 46), (15, 44)),
+                    2: ((19, 46), (9, 46)), 3: ((15, 44), (13, 46))}[frame]
+            knees = {0: ((11, 38 + oy), (17, 37 + oy)), 1: ((13, 38 + oy), (16, 37 + oy)),
+                     2: ((17, 37 + oy), (11, 38 + oy)), 3: ((16, 37 + oy), (13, 38 + oy))}[frame]
+        for i, (k, f) in enumerate(zip(knees, feet)):
+            back_leg = i == 0
+            col = tuple(int(v * 0.72) for v in bot) if back_leg else bot
+            shade_part(c, limb(c, [(cx - 1 + i * 2, hip), k, (f[0], f[1] - 2)], 3), col, back=1)
+            boot(f[0], f[1], boots, back_leg)
     elif pose == "sit":
-        c.solid(c.rect(9, hipy, 16, hipy + 2), bot)
-        c.solid(c.rect(14, hipy + 2, 16, 33), bot)
-        c.solid(c.rect(14, 33, 18, 35), boots)
+        thigh = limb(c, [(cx - 1, hip), (cx + 7, hip)], 4)
+        shin = limb(c, [(cx + 7, hip), (cx + 8, 45)], 3)
+        shade_part(c, thigh | shin, bot, back=1)
+        boot(cx + 8, 47, boots)
     elif pose == "kneel":
-        leg(c, (10, hipy), (13, 31), bot)
-        c.solid(c.rect(5, 32, 14, 34), bot_sh)
-        c.solid(c.rect(3, 32, 6, 35), boots)
+        thigh = limb(c, [(cx - 1, hip), (cx + 5, 41)], 4)
+        shin = limb(c, [(cx + 5, 43), (cx - 6, 45)], 3)
+        shade_part(c, shin, tuple(int(v * 0.72) for v in bot), back=1)
+        shade_part(c, thigh, bot, back=1)
+        b = c.rect(2, 43, 7, 47)
+        shade_part(c, b, boots, back=1)
 
-    # skirts and coats (drawn over the legs)
-    hem = {"coat": 29, "dress": 33, "gown": 35, "robe": 31, "shirt": 22, "livery": 28, "nightshirt": 30, "apron": 30, "blanket": 34}[style]
-    if pose in ("sit", "kneel"):
-        hem = min(hem, hipy + 4)
-    sway = {0: 0, 1: -1, 2: 0, 3: 1}[frame] if pose == "walk" else 0
-    for y in range(18 + oy, hem + (oy if pose == "hang" else 0)):
-        k = (y - 18 - oy) // 4
-        x0 = tx0 - k + (sway if y > 26 else 0)
-        x1 = tx1 + 1 + (k if style not in ("dress",) else k // 2) + (sway if y > 26 else 0)
-        c.solid(c.rect(x0, y, x1, y + 1), top)
-        c.solid(c.rect(x0, y, x0 + 2, y + 1), top_sh)
-        if style == "dress" and y > 25 and spec.get("slit", True):
-            c.px(x1 - 2, y, skin_sh)  # the slit
-    if style == "apron":
-        c.solid(c.rect(10, 18 + oy, 14, 29 + oy), hx("#c8c0b0"))
-
-    # torso
-    for y in range(12 + oy, 22 + oy):
-        w0, w1 = tx0, tx1
-        if build == "slim" and 16 + oy <= y <= 19 + oy:
-            w0, w1 = tx0 + 1, tx1 - 0
-        c.solid(c.rect(w0, y, w1 + 1, y + 1), top)
-        c.solid(c.rect(w0, y, w0 + 2, y + 1), top_sh)
-    if spec.get("bare_shoulders"):
-        c.solid(c.rect(tx0 + 1, 12 + oy, tx1 + 1, 14 + oy), skin)
-        c.px(tx1 - 1, 12 + oy, top)
-    if spec.get("open_shirt"):
-        c.solid(c.rect(10, 12 + oy, 13, 20 + oy), skin)
-        c.solid(c.rect(10, 12 + oy, 11, 20 + oy), skin_sh)
-    if spec.get("belt"):
-        c.solid(c.rect(tx0, 18 + oy, tx1 + 1, 19 + oy), hx(spec["belt"]))
-    if spec.get("fur"):
-        c.solid(c.rect(tx0 - 1, 11 + oy, tx1 + 2, 15 + oy), hx("#4a3c38"))
-        for x in range(tx0 - 1, tx1 + 2, 2):
-            c.px(x, 11 + oy, hx("#8a7a70"))
-
-    # arms
+    # ---------------------------------------------------------- arms
+    arm_col = skin_sh if spec.get("bare_arms") else top
     if pose == "hang":
-        for x in (8, 12):
-            c.solid(c.rect(x, 0, x + 2, 13 + oy), skin if spec.get("bare_arms") else top)
-            c.solid(c.rect(x, 0, x + 2, 2), hx("#3a3a42"))  # manacles
+        hands = ((9, 2), (21, 2))
+        elbows = ((7, 10 + oy), (23, 10 + oy))
     else:
-        hands = {0: ((12, 21), (10, 20)), 1: ((14, 20), (9, 21)), 2: ((12, 21), (10, 20)), 3: ((9, 21), (14, 20))}[frame if pose == "walk" else 0]
+        hands = {0: ((11, 30), (19, 29)), 1: ((14, 31), (16, 31)), 2: ((18, 29), (12, 30)), 3: ((15, 31), (15, 31))}[frame if walk else 1]
+        elbows = {0: ((13, 24), (17, 24)), 1: ((14, 24), (16, 24)), 2: ((16, 24), (14, 24)), 3: ((15, 24), (15, 24))}[frame if walk else 1]
+        hands = tuple((x, y + oy) for x, y in hands)
+        elbows = tuple((x, y + oy) for x, y in elbows)
         if pose == "kneel":
-            hands = ((12, 24 + oy - 4), (10, 23 + oy - 4))
+            hands = ((15, 31 + oy - 2), (18, 30 + oy - 2))
+            elbows = ((13, 24 + oy), (16, 24 + oy))
         if pose == "sit":
-            hands = ((13, 21 + oy - 2), (10, 20 + oy - 2))
-        back_hand, front_hand = hands[1], hands[0]
-        arm_col = skin if spec.get("bare_arms") else top
-        arm_sh = skin_sh if spec.get("bare_arms") else top_sh
-        leg(c, (11, 13 + oy), (back_hand[0], back_hand[1] + oy * 0), arm_sh, 2)
-        leg(c, (11, 13 + oy), (front_hand[0], front_hand[1]), arm_col, 2)
-        for hx_, hy in (front_hand,):
-            c.solid(c.rect(hx_, hy, hx_ + 2, hy + 2), skin)
-        if spec.get("flame"):
-            for hx_, hy in (front_hand, back_hand):
-                for k in range(5):
-                    c.px(hx_ + (k % 2), hy - k + 1, WARM[10 - (k % 4)])
-                c.px(hx_ + 1, hy + 2, WARM[8])
-        prop = spec.get("prop")
-        if prop == "sword":
-            leg(c, (front_hand[0] + 1, front_hand[1] + 1), (front_hand[0] + 6, front_hand[1] + 10), hx("#ff6a2a"), 1)
-            c.px(front_hand[0] + 6, front_hand[1] + 10, hx("#ffd08a"))
-        if prop == "axe":
-            leg(c, (front_hand[0], front_hand[1] + 1), (front_hand[0] + 4, front_hand[1] - 8), WOOD[4], 1)
-            c.solid(c.rect(front_hand[0] + 3, front_hand[1] - 10, front_hand[0] + 6, front_hand[1] - 6), hx("#8a8a94"))
-        if prop == "bowl":
-            c.solid(c.rect(front_hand[0] - 1, front_hand[1] - 1, front_hand[0] + 4, front_hand[1] + 1), hx("#101014"))
-            c.px(front_hand[0] + 1, front_hand[1] - 2, hx("#3a2040"))
-        if prop == "tray":
-            c.solid(c.rect(front_hand[0] - 2, front_hand[1] - 1, front_hand[0] + 5, front_hand[1]), hx("#c8ccd4"))
+            hands = ((17, hip - 1), (19, hip - 2))
+            elbows = ((13, 24 + oy), (16, 24 + oy))
+    prop = spec.get("prop")
+    if prop in ("bowl", "tray"):
+        hands = ((17, 25 + oy), (21, 25 + oy))
+        elbows = ((12, 24 + oy), (16, 25 + oy))
+    if prop == "sword":
+        hands = (hands[0], (20, 29 + oy))
+        elbows = (elbows[0], (17, 24 + oy))
+    shoulder = (cx + 1, sh_y + 2)
+    if pose == "hang":
+        shoulder = (cx - 3, sh_y + 1)
+    back_arm = limb(c, [shoulder, elbows[0], hands[0]], 3)
+    shade_part(c, back_arm, tuple(int(v * 0.72) for v in arm_col), back=1, top=False)
+    c.solid(c.ellipse(hands[0][0], hands[0][1], 1.2, 1.2), skin_sh)
+
+    # ---------------------------------------------------------- skirts and coats
+    hem = {"coat": 40, "dress": 46, "gown": 47, "robe": 43, "shirt": 30, "livery": 38,
+           "nightshirt": 42, "apron": 41, "blanket": 46}[style]
+    if pose in ("sit", "kneel"):
+        hem = min(hem, hip + 6)
+    if pose == "hang":
+        hem += oy
+    sway = {0: 1, 1: 0, 2: -1, 3: 0}[frame] if walk else 0
+    flare = {"dress": 0.2, "gown": 0.32, "coat": 0.25, "robe": 0.28, "blanket": 0.4}.get(style, 0.2)
+    pts_l, pts_r = [], []
+    for y in range(sh_y + 2, hem + 1):
+        k = max(0.0, (y - hip + 3) * flare)
+        s = sway if y > hip + 2 else 0
+        pts_l.append((sx0 - k + s - (1 if y > hem - 2 and style in ("gown", "blanket") else 0), y))
+        pts_r.append((sx1 + k + s, y))
+    body = c.poly(pts_l + pts_r[::-1])
+    # waist pinch for the slim figures
+    if build == "slim" and style in ("dress", "gown", "robe"):
+        body &= ~(c.rect(0, hip - 6, sx0 + 1, hip - 2) | c.rect(sx1, hip - 6, SPR_W, hip - 2))
+    if style == "shirt":
+        body &= c.rect(0, 0, SPR_W, hip + 1)
+    shade_part(c, body, top, back=2, bottom=2)
+    # folds that move with the walk
+    if style in ("coat", "dress", "gown", "robe", "blanket", "nightshirt") and hem > hip + 4:
+        _, _, fsh, _ = shades(top)
+        for i, fx in enumerate((cx - 1 + sway, cx + 4 + sway)):
+            for y in range(hip + 4 + i * 3, hem - 1):
+                x = fx + (y - hip) // 6 * (1 if i else -1)
+                if body[y, x] and body[y, x + 1]:
+                    c.px(x, y, fsh)
+    if style == "dress" and spec.get("slit", True) and hem > hip + 6:
+        for y in range(hip + 3, hem):
+            x = int(sx1 + (y - hip + 3) * flare) - 1 + (sway if y > hip + 2 else 0)
+            c.px(x, y, tuple(int(v * 0.8) for v in skin_sh))
+    if style == "coat":
+        _, _, csh, cdp = shades(top)
+        for y in range(sh_y + 3, hem):
+            c.px(cx + 3 + (sway if y > hip + 2 else 0), y, cdp)  # the coat's front edge
+    if style == "livery":
+        for y in range(sh_y + 4, hip, 3):
+            c.px(cx + 4, y, GOLD[4])
+    if style == "apron":
+        a = c.rect(cx, sh_y + 5, sx1 + 1, hem)
+        shade_part(c, a & body, hx("#c8c0b0"), back=1)
+    if spec.get("bare_shoulders"):
+        bs = c.poly([(sx0 + 1, sh_y + 1), (sx1, sh_y + 1), (sx1 - 1, sh_y + 4), (sx0 + 2, sh_y + 3)])
+        shade_part(c, bs & body, skin, back=1)
+        for x in range(sx0 + 1, sx1):
+            if body[sh_y + 4, x]:
+                c.px(x, sh_y + 4, shades(top)[0])  # neckline
+    if spec.get("open_shirt"):
+        v = c.poly([(cx + 1, sh_y), (cx + 6, sh_y), (cx + 3, sh_y + 10)])
+        shade_part(c, v & body, skin, back=1, top=False)
+    if spec.get("belt"):
+        c.solid(c.rect(sx0, hip - 2, sx1 + 2, hip) & body, hx(spec["belt"]))
+        c.px(cx + 4, hip - 2, GOLD[3])
+    if spec.get("fur"):
+        fur = c.ellipse(cx, sh_y + 1, (sx1 - sx0) / 2 + 2, 3)
+        shade_part(c, fur, hx("#4a3c38"), back=1)
+        for x in range(sx0 - 1, sx1 + 3, 2):
+            c.px(x, sh_y - 1 + (x % 3 == 0), hx("#8a7a70"))
 
     # rifle slung across the back
     if spec.get("rifle"):
-        leg(c, (5, 22 + oy), (12, 9 + oy), hx("#3a2a1c"), 1)
-        c.px(12, 8 + oy, hx("#6a6a74")); c.px(13, 7 + oy, hx("#6a6a74"))
+        r = c.line_mask([(sx0 - 1, hip + 3), (cx + 3, sh_y - 4)], 1)
+        c.solid(r, hx("#3a2a1c"))
+        c.px(cx + 3, sh_y - 5, hx("#6a6a74")); c.px(cx + 4, sh_y - 6, hx("#8a8a94"))
 
-    # neck & head
-    c.solid(c.rect(10, 10 + oy, 12, 12 + oy), skin_sh)
-    head = c.rect(8, 4 + oy, 14, 11 + oy)
-    head &= ~(c.rect(8, 4 + oy, 9, 5 + oy) | c.rect(13, 4 + oy, 14, 5 + oy) | c.rect(8, 10 + oy, 9, 11 + oy))
-    c.solid(head, skin)
-    c.solid(c.rect(8, 6 + oy, 10, 10 + oy) & head, skin_sh)
-    c.px(14, 7 + oy, skin)  # nose
+    # ---------------------------------------------------------- neck & head
+    neck = c.rect(cx - 1, sh_y - 3, cx + 3, sh_y + 1)
+    shade_part(c, neck, skin_sh, back=1, top=False, bottom=0)
+    hy = 8 + oy
+    head = c.ellipse(15, hy, 4.3, 5.0) | c.poly([(15, hy), (19.5, hy), (19, hy + 4), (17, hy + 5.5), (14, hy + 4)])
+    if pose == "hang":
+        ring(c, head)
+    shade_part(c, head, skin, back=2, bottom=1)
+    c.px(20, hy + 1, skin)                       # nose
+    c.px(19, hy + 2, skin_sh)
+    c.px(18, hy + 4, skin_sh)                    # mouth
+    c.px(13, hy + 1, skin_sh); c.px(13, hy + 2, skin_sh)  # ear
     eye = hx(spec.get("eye", "#2a1a1a"))
-    c.px(12, 6 + oy, eye)
+    c.px(17, hy, eye); c.px(18, hy, eye)
+    c.px(18, hy - 1, hair if hair is not None else skin_sh)  # brow
+    c.px(17, hy - 1, hair if hair is not None else skin_sh)
     if spec.get("eye_glow"):
-        c.px(13, 6 + oy, hx("#ff8a5a"))
+        c.px(18, hy, hx("#ff8a5a"))
     if spec.get("stubble"):
-        for p in ((11, 9), (12, 10), (13, 9), (10, 10)):
-            c.px(p[0], p[1] + oy, skin_sh)
+        for p in ((15, 4), (16, 5), (17, 5), (18, 4), (14, 3), (16, 4)):
+            c.px(p[0], hy + p[1], skin_sh)
     if spec.get("blush"):
-        c.px(13, 8 + oy, hx("#e07070"))
+        c.px(17, hy + 2, hx("#e07070")); c.px(18, hy + 2, hx("#e88080"))
 
+    # ---------------------------------------------------------- hair
     hs = spec.get("hair_style", "short")
     t = frame
     if hair is not None:
-        if hs in ("short", "long", "up", "white_long"):
-            c.solid(c.rect(8, 3 + oy, 14, 5 + oy), hair)
-            c.solid(c.rect(7, 4 + oy, 10, 8 + oy), hair)
-            c.px(12, 3 + oy, hair_hl); c.px(10, 3 + oy, hair_hl)
+        hdk = tuple(int(v * 0.6) for v in hair)
+        cap = c.ellipse(15, hy - 1, 4.8, 4.2) & ~c.rect(16, hy - 1, 24, 30) | c.rect(11, hy - 2, 14, hy + 3)
+        cap |= c.rect(16, hy - 5, 20, hy - 2) & c.ellipse(15, hy - 1, 5, 4.5)
+        if hs in ("short", "long", "up", "white_long", "stream"):
+            c.solid(cap, hair)
+            for x in range(12, 19, 2):
+                c.px(x, hy - 5 + (x == 12), hair_hl)
+            c.px(11, hy + 1, hdk); c.px(11, hy + 2, hdk)
+            c.px(19, hy - 2, hair)                     # fringe
         if hs == "long":
-            c.solid(c.rect(6, 5 + oy, 9, 20 + oy), hair)
-            c.solid(c.rect(6, 6 + oy, 7, 18 + oy), hair_hl)
-            c.solid(c.rect(13, 4 + oy, 14, 7 + oy), hair)
+            sw = {0: 0, 1: -1, 2: 0, 3: 1}[t] if walk else 0
+            back = c.poly([(10, hy - 2), (14, hy - 2), (14, hy + 4), (13, sh_y + 3), (12 + sw, sh_y + 13),
+                           (8 + sw, sh_y + 13), (8, sh_y + 4), (9, hy + 3)])
+            shade_part(c, back, hair, back=1)
+            for y in range(hy + 2, sh_y + 12, 2):
+                c.px(10 + (y % 4 == 0), y, hair_hl)
+            c.solid(c.rect(18, hy - 3, 20, hy + 1) & c.ellipse(17, hy, 3, 5), hair)  # the front lock
         if hs == "white_long":
-            c.solid(c.rect(7, 5 + oy, 9, 13 + oy), hair)
-            c.solid(c.rect(11, 9 + oy, 14, 13 + oy), hair)  # beard
+            back = c.poly([(10, hy - 2), (13, hy - 2), (13, sh_y + 4), (9, sh_y + 4), (9, hy + 3)])
+            shade_part(c, back, hair, back=1)
+            beard = c.poly([(15, hy + 3), (19.5, hy + 2), (19, hy + 7), (17, hy + 10), (15, hy + 8)])
+            shade_part(c, beard, hair, back=1)
         if hs == "up":
-            c.solid(c.rect(7, 1 + oy, 11, 4 + oy), hair)
-            c.px(8, 1 + oy, hair_hl)
-            c.px(11, 2 + oy, hx("#5a5a64"))  # the iron needle pin
-            c.px(12, 1 + oy, hx("#5a5a64"))
+            bun = c.ellipse(11, hy - 4, 2.6, 2.4)
+            shade_part(c, bun, hair, back=1)
+            c.px(12, hy - 7, hx("#5a5a64")); c.px(13, hy - 8, hx("#7a7a84"))  # the iron needle pin
         if hs in ("stream", "hood"):
-            # hair whipped loose by the wind: animated, streaming to the left
-            for row, y in enumerate(range(5 + oy, 14 + oy)):
-                ln = 4 + ((row * 3 + t * 2) % 5)
-                wav = int(round(math.sin(row * 0.9 + t * 1.6)))
-                for x in range(8 - ln, 9):
-                    c.px(x, y + (wav if x < 5 else 0), hair if (x + row) % 4 else hair_hl)
-            c.solid(c.rect(8, 3 + oy, 14, 5 + oy), hair)
-            c.solid(c.rect(7, 4 + oy, 10, 9 + oy), hair)
+            # hair whipped loose by the wind, streaming back
+            for row, y in enumerate(range(hy - 2, hy + 12)):
+                ln = 5 + ((row * 3 + t * 2) % 6)
+                wav = int(round(math.sin(row * 0.8 + t * 1.6)))
+                for x in range(11 - ln, 12):
+                    yy = y + (wav if x < 7 else 0)
+                    c.px(x, yy, hair if (x + row) % 4 else hair_hl)
         if hs == "hood":
-            hood = hx(spec["top"][0])
-            c.solid(c.rect(8, 2 + oy, 14, 5 + oy), hood)
-            c.solid(c.rect(7, 3 + oy, 10, 11 + oy), hood)
-            c.px(13, 5 + oy, hood)
-            c.solid(c.rect(8, 2 + oy, 14, 3 + oy), hx("#d8e0ec"))  # snow crust
+            hood_col = top
+            hood = c.ellipse(14.5, hy - 0.5, 5.3, 5.8) & ~(c.rect(16, hy - 2, 24, hy + 6) & c.ellipse(19, hy + 1, 4, 4.2))
+            hood |= c.poly([(9, hy + 1), (13, hy + 2), (14, sh_y + 2), (9, sh_y + 3)])
+            shade_part(c, hood, hood_col, back=2)
+            for x in range(11, 19):
+                c.px(x, hy - 6 + (abs(x - 15) > 2), hx("#d8e0ec"))  # snow crust
     if spec.get("scarf"):
-        c.solid(c.rect(9, 9 + oy, 14, 12 + oy), hx(spec["scarf"]))
-        c.px(12, 6 + oy, eye)
+        s = c.rect(cx - 2, hy + 3, cx + 6, sh_y + 1) & ~c.rect(cx + 4, hy + 3, cx + 7, hy + 4)
+        shade_part(c, s, hx(spec["scarf"]), back=1)
+        c.px(17, hy, eye); c.px(18, hy, eye)
     if spec.get("cap"):
-        c.solid(c.rect(8, 2 + oy, 15, 5 + oy), hx(spec["cap"]))
-        c.solid(c.rect(13, 4 + oy, 16, 5 + oy), hx(spec["cap"]))
+        cp = c.ellipse(15, hy - 2, 5, 3.5) & c.rect(0, 0, SPR_W, hy - 1)
+        cp |= c.rect(17, hy - 3, 22, hy - 1)
+        shade_part(c, cp, hx(spec["cap"]), back=1)
 
-    # marks: her ink, glowing
+    # ---------------------------------------------------------- front arm, hands, props
+    front_arm = limb(c, [(cx + 3, sh_y + 1) if pose == "hang" else shoulder, elbows[1], hands[1]], 3)
+    if pose == "hang":
+        ring(c, front_arm)
+    shade_part(c, front_arm, arm_col, back=1, top=True)
+    hand = c.ellipse(hands[1][0], hands[1][1], 1.5, 1.5)
+    shade_part(c, hand, skin, back=1)
+    fh = hands[1]
+    if spec.get("flame"):
+        for (hx_, hy_) in (hands[1], hands[0]):
+            for k in range(7):
+                c.px(hx_ + (k % 2) - (k // 3) % 2, hy_ - k, WARM[10 - (k % 5)])
+            c.px(hx_, hy_ + 2, WARM[8])
+    if prop == "sword":
+        blade = c.line_mask([(fh[0] + 1, fh[1] + 1), (fh[0] + 6, fh[1] + 14)], 1)
+        c.solid(blade, hx("#ff6a2a"))
+        c.px(fh[0] + 6, fh[1] + 14, hx("#ffd08a"))
+        c.px(fh[0] - 1, fh[1] + 1, GOLD[3]); c.px(fh[0] + 2, fh[1], GOLD[3])
+    if prop == "axe":
+        c.solid(c.line_mask([(fh[0], fh[1] + 2), (fh[0] + 5, fh[1] - 11)], 1), WOOD[5])
+        shade_part(c, c.poly([(fh[0] + 4, fh[1] - 14), (fh[0] + 9, fh[1] - 12), (fh[0] + 8, fh[1] - 7), (fh[0] + 5, fh[1] - 9)]), hx("#8a8a94"), back=1)
+    if prop == "bowl":
+        bw = c.ellipse(fh[0] - 2, fh[1] - 1, 4, 1.8) & c.rect(0, fh[1] - 2, SPR_W, SPR_H)
+        shade_part(c, bw, hx("#22222a"), back=1)
+        c.solid(c.rect(fh[0] - 5, fh[1] - 2, fh[0] + 2, fh[1] - 1), hx("#3a2040"))
+    if prop == "tray":
+        c.solid(c.rect(fh[0] - 6, fh[1] - 1, fh[0] + 3, fh[1] + 1), hx("#c8ccd4"))
+        c.px(fh[0] - 3, fh[1] - 3, hx("#e0e4ec")); c.px(fh[0] - 3, fh[1] - 2, hx("#a0a4ac"))
+    if pose == "hang":
+        c.solid(c.rect(9, 0, 22, 1), hx("#4a4650"))  # the bar the chain holds
+        for x, y in hands:
+            c.solid(c.rect(x - 2, y, x + 2, y + 2), hx("#3a3a42"))  # manacles
+            c.px(x - 1, y, hx("#6a6a74"))
+
+    # ---------------------------------------------------------- marks, blood, snow
     if spec.get("marks"):
         rng = random.Random(7 + frame)
         glow = [hx("#ff3a1a"), hx("#ff7a2a"), hx("#c01810")]
-        pts = [(11, 11), (12, 12), (12, 10), (13, 9), (11, 13), (10, 14), (12, 15), (11, 17), (12, 19)]
+        pts = [(16, sh_y - 2), (16, sh_y), (17, sh_y + 1), (16, sh_y + 3), (17, sh_y + 5), (16, sh_y + 7),
+               (15, sh_y + 8), (17, sh_y + 10), (16, sh_y + 12)]
         if spec["marks"] >= 2:
-            pts += [(13, 8), (8, 8), (9, 9), (14, 20), (13, 19), (12, 21)]
-        for p in pts:
-            if c.a[p[1] + oy, p[0], 3] if 0 <= p[1] + oy < 36 else False:
-                c.px(p[0], p[1] + oy, rng.choice(glow))
+            pts += [(18, hy + 3), (14, hy + 3), (15, hy + 4), (12, sh_y + 6), (19, sh_y + 9), (18, sh_y + 13),
+                    (13, sh_y + 2), (11, sh_y + 4)]
+        for x, y in pts:
+            if 0 <= y < SPR_H and c.a[y, x, 3]:
+                c.px(x, y, rng.choice(glow))
     if spec.get("blood"):
         rng = random.Random(spec["blood"])
         op = np.argwhere(c.opaque())
-        for _ in range(spec.get("blood_n", 14)):
+        for _ in range(int(spec.get("blood_n", 14) * 1.6)):
             y, x = op[rng.randrange(len(op))]
-            if y > 6:
+            if y > hy - 2:
                 c.px(x, y, rng.choice(BLOOD[1:]))
     if spec.get("snowy"):
-        for x in range(tx0, tx1 + 1, 2):
-            c.px(x, 12 + oy, hx("#e0e8f2"))
+        for x in range(sx0, sx1 + 2, 2):
+            if c.a[sh_y, x, 3]:
+                c.px(x, sh_y, hx("#e0e8f2"))
+            if c.a[sh_y + 1, x + 1, 3] and x % 4 == 0:
+                c.px(x + 1, sh_y + 1, hx("#b8c4d4"))
     outline(c)
     return c
 
@@ -2156,6 +2305,12 @@ def make_fx():
     vv = vignette(v, 1.0) * 0.8
     v.a[..., 3] = np.where(vv > bayer(180, 320), 255, 0).astype(np.uint8)
     v.save(f"{OUT}/fx/vignette.png")
+    # a soft dithered shadow under each character's feet
+    sh = Canvas(24, 6)
+    d = ((sh.xx - 11.5) / 12.0) ** 2 + ((sh.yy - 2.5) / 3.0) ** 2
+    a = np.clip(1 - d, 0, 1)
+    sh.a[..., 3] = np.where(a * 0.9 > bayer(6, 24), 150, 0).astype(np.uint8)
+    sh.save(f"{OUT}/fx/shadow.png")
 
 
 def main(argv):

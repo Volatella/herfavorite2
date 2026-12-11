@@ -14,6 +14,18 @@ Near the end, the game asks you to do nothing at all.
 
 ## Playing
 
+**Without Godot:** every push to `main` builds the game for Windows, Linux,
+macOS and the web (see the **Actions** tab: open the latest *Build* run and
+download `HerFavorite-windows`, `-linux`, `-macos` or `-web`). Pushing a tag
+such as `v1.0` also attaches zipped builds to a GitHub Release.
+
+- **Web:** once **Settings → Pages → Source** is set to *GitHub Actions*,
+  the game plays in the browser at `https://<owner>.github.io/<repo>/`.
+- **macOS:** the build is unsigned. Right-click the app and choose **Open**
+  the first time.
+
+**From source:**
+
 1. Install [Godot 4.3](https://godotengine.org/download) or later (standard build, no C#).
 2. Open Godot, choose **Import**, select this folder's `project.godot`.
 3. Press **F5**.
@@ -85,6 +97,17 @@ pip install pillow numpy
 python3 tools/gen_art.py              # everything
 python3 tools/gen_art.py bg red_room  # one background
 ```
+
+### Building
+
+`export_presets.cfg` holds the four presets. With Godot's 4.3 export templates
+installed (Editor → Manage Export Templates), choose Project → Export, or:
+
+```bash
+godot --headless --path . --export-release "Web" export/web/index.html
+```
+
+`.github/workflows/build.yml` does the same for all four on GitHub.
 
 ### Testing
 

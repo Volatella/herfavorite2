@@ -113,9 +113,9 @@ Vola[smile]: I don't mind. I only wanted you to know that I know.
 > Flame ran up its face as if her footstep had struck a match the size of a man.
 @move vola 262 3.2
 > She walked toward it without hurry. At the threshold she paused, just for a moment: a slim dark figure framed in fire.
+> Then she walked through it, and she was gone.
 @hide vola fade=0.4
 @unglow hands
-> Then she walked through it, and she was gone.
 @wait 1.0
 @flash #ff2a1a 0.6 a=0.35
 @shake 2 1.2
@@ -230,9 +230,10 @@ Vola[smile]: Good boy.
 Innkeeper: My lady. Welcome, you honor us. The room is ready, the best in the house...
 > She walked past him the way one walks past a chair.
 @move vola 170 0.8
-@hide vola fade=1.4
 > She went up without a word, slow, letting the whole room watch her climb. Her boots left faint rust-colored prints on every step.
 > At the top she glanced down over the rail. Her red eyes moved across all those frozen faces, idly, the way a cat looks at a garden full of birds. They stopped on Tobin. They stayed there a moment longer than they needed to.
+@face vola left
+@hide vola fade=1.4
 @sfx hiss
 @amb water 0.15 1
 @amb crowd 0.35 3
@@ -373,6 +374,7 @@ Vola: The young one. Come here.
 > The room was full of candlelight and white mist. In the great copper tub, far too hot for anyone else to bear, Vola Cloven lay back with her arms along the rim and her eyes half closed.
 > All the blood was gone. Her black hair hung wet over the side and nearly touched the floor.
 > He looked at the ceiling. Then at the wall. Then at his boots, which seemed safest.
+@face tobin right
 Tobin: My lady.
 Vola[laugh]: Oh, look at you. Red to the ears. You've been busy downstairs, I think.
 @if coat_held
@@ -386,6 +388,7 @@ Vola: Wine. Red. Whatever passes for the best in this place.
 @fade in 0.5
 > When he came back, she had not moved. She took the cup, and her wet fingers slid over his, slowly, and stayed a moment longer than they needed to. Warm like the side of a kettle.
 Vola: I didn't say you could leave.
+@amb vola 0.2 3
 Vola: Sit. Pour yourself one. I've been talking to bandits and soldiers and innkeepers all day, and none of them had anything worth hearing. You'll do better. Or you won't, and I'll be bored, and we'll see what happens then.
 Vola: Now. Tell me your name.
 Tobin: You know my name, my lady. You've known it for months.
@@ -401,6 +404,7 @@ Vola[cold]: Look at me.
 @still 3 ( keep your eyes down )
 Vola: Tobin. [i]Look at me.[/i]
 @prompt Lift your eyes.
+@face tobin left
 @cg cg_bath 1.2
 @amb vola 0.3 3
 @vignette 1.0 0.4
@@ -550,7 +554,8 @@ Vola: Tobin. Be a dear. Fetch more hot water.
 @hide vola fade=1.0
 > The innkeeper stayed behind his bar. It was his inn. He had nowhere else to go.
 > And the soldiers stayed.
-> This was not the first time. A ferryman at Coldwater. A merchant's guard on the east road. Tobin had walked into the trees afterward and been sick behind a pine, and Holt had stood there saying nothing until he was finished. You did not get used to it. You only learned what to do with your face.
+> This was not the first time. A ferryman at Coldwater. A merchant's guard on the east road.
+> Tobin had walked into the trees afterward and been sick behind a pine, and Holt had stood there saying nothing until he was finished. You did not get used to it. You only learned what to do with your face.
 > But those had been strangers. Two hours ago a girl had told him her mother would skin her alive, and kissed him anyway. He had not even known her surname.
 @if bett
 ~ [i]Does she let you touch her things? Just like that?[/i]
@@ -581,17 +586,19 @@ Vola: Lovely. You're a treasure. You may go.
 > He put his hand on the door frame, and stopped. Perhaps it was not courage. Perhaps the stone in his stomach had become too heavy to carry downstairs.
 Tobin: My lady. Why?
 @hide vtub fade=0.1
-@show vola vola_robe_down 226 152
+@show vola vola_robe_down 254 152
 @amb heart 0.7 0.1
 @bpm 110
 @sfx hiss
 @vignette 1.0 0.2
 > He did not hear her rise. There was only a warmth at his back, sudden and close, like standing too near a forge.
 > And then a hand closed around his throat from behind.
+@face tobin right
 > It did not squeeze. Not quite. The thumb rested just under the hinge of his jaw, where he could feel his own pulse hammering against it. She turned him around to face her with it, easily.
 @portrait Vola vola_smile
 Vola: Why? Oh, Tobin. Because I've decided I [i]adore[/i] you.
 Vola: You're sweet, and you're foolish, and you have such gentle hands. Somewhere in there I decided that you're mine.
+@whisper Mine.
 Vola[cold]: And I don't share what's mine. Not with anyone. Certainly not with some giggling little thing in a tavern corner.
 Vola[smile]: There. Now you know. Doesn't that make you feel special?
 > She laughed, low and pleased, and let go of his throat. She patted his cheek, twice, the way you pat a good dog.
@@ -622,7 +629,8 @@ Holt[worried]: Lad. Whatever she said to you up there, you'd do better to tell m
 Tobin: I don't want to talk about it.
 Holt: I know you don't. That's why you should.
 Tobin: I said no. I'm going to bed.
-> The innkeeper gave him the second-best room in the house, the one next to hers, without being asked. A girl was dead downstairs under a tablecloth, and the man who owned this place had given them his best rooms. He had heated the water.
+> The innkeeper gave him the second-best room in the house, the one next to hers, without being asked.
+> A girl was dead downstairs under a tablecloth, and the man who owned this place had given them his best rooms. He had heated the water.
 > Of course he had. What was he going to do? Ask her to leave?
 @bg inn_room
 @amb fire 0.15 1
@@ -780,11 +788,13 @@ Vola[smile]: I'll send someone. Don't go anywhere.
 @show holt holt_in 40 152 fade=0.5
 > It was Holt who came. He stopped dead on the threshold and looked at the knots on the bedposts, at the bowl on the windowsill, at the black lines across Tobin's raw red chest.
 > Then he shut the door behind him and pulled out his knife.
+@move holt 145 1.6
 Holt: Hold still.
 @portrait Tobin tobin_cry
 > Tobin laughed, a short, cracked, awful sound, and then he was crying, and he could not stop that either.
 > Holt cut him loose, carefully, and sat on the edge of the bed and waited. After a while he handed over his flask.
 @portrait Holt holt
+@amb holt 0.2 3
 Holt: Aldous.
 Holt: My given name. Five months on this detail together, and you've never called me anything but Holt or sir. Seemed like the time.
 Tobin: Aldous. What is this? What did she do to me?
@@ -796,12 +806,18 @@ Holt[worried]: And some of them she just keeps. Like a doll on a shelf. She play
 Tobin: Which is it? How do you know which?
 Holt: You don't. Sometimes it's the first one for a long while, and then it's the second.
 Holt: You know how this kingdom started? King Aldric. The Conqueror. And who do you think stood behind him?
+@tint #c0a8a8 2
+@whisper The Red King
 Holt: Forty years he won every battle he ever fought. They called him the Red King, on account of all the cities he burned, and nobody asked too hard where the fire came from.
 Holt: At his crowning she sat down on the throne herself, before he could, and made him kneel at her feet to take his crown.
 Holt: Then one day he rode off north with her, and never came back. His boy was nineteen. In thirty years on that throne he has never once said his father's name aloud.
+@wait 0.8
 Holt[worried]: That's your king, lad. The son of her last favorite.
+@amb vola 0.12 3
 > Tobin thought of the red stone room in his dream, and her hand held out to him across it. He wondered who else had been shown that room. Whether any of them had ever left it.
 @amb water 0.1 2
+@amb holt 0 3
+@tint #ffffff 2
 > Down the hall, faint and sweet, Vola Cloven was singing in her bath.
 
 # =====================================================================
@@ -980,6 +996,9 @@ Vola[smile]: I wondered how long it would take you. I had a wager with myself. I
 Vola: No knock, either. No [i]my lady, please, may I[/i]. You just took the door and came in.
 Vola[smile]: Good.
 > She stretched out one bare foot and set it lightly against his shin. Then, unhurried, the way she did everything, she began to slide it upward. She watched his face the whole time, missing nothing.
+@amb heart 0.55 1
+@bpm 112
+@move tobin 120 1.2 glide
 Vola[laugh]: Mm. Still shy. Even now, with that man's blood on your face. It's a sweet combination.
 Tobin: My lady...
 Vola: Vola. In here, it's Vola.
@@ -988,6 +1007,9 @@ Vola: Vola. In here, it's Vola.
 * My lady...
   > He could not have said it if his life depended on it. She laughed at him, low and warm.
 @end
+@glow lamp1 100 36 #ffb04a 24 a=0.28 flicker
+@glow lamp2 220 36 #ffb04a 24 a=0.28 flicker
+@vignette 1.0 2
 Vola: Do you know how long it's been since a man pursued me?
 Vola: Not a king who wanted a weapon. Not a fool who wanted a story. A man who looked at what I am, at what I do, and felt his blood go hot instead of cold.
 Vola[pout]: Centuries. Every man in the world learned to be afraid of me, and they were right to, and it has been so very, very dull.
@@ -996,10 +1018,14 @@ Vola: I saw your face at the hearth. You were horrified. And you wanted me so ba
 > He could not deny it. She would know if he lied.
 Vola: That is a man with a little fire in him too. A hunger to be the one standing in the middle of it when it's over, with everyone else on their knees. It only needs feeding.
 Tobin: Like the stories. Like the Red King.
+@amb vola 0.22 3
 Vola[smile]: Aldric. He was a farmer's son when I found him. Pigs and turnips. And I made him into the most feared man who ever lived.
 Vola: I could do it again. It's been thirty years, and I've been so terribly bored.
+@wait 0.8
+@whisper Some she just keeps.
 > Some she makes great. Some she just keeps.
 ~ Which am I?
+@move tobin 200 1.0 glide
 Vola[smile]: Come here. Let me show you something.
 @hide tobin fade=0.3
 @hide vola fade=0.3
@@ -1069,32 +1095,37 @@ Holt: Pell. That lad killed a man for her tonight, while the rest of us lay in t
 @show tobin tobin_marked 176 168 fade=1.0
 @portrait Tobin tobin_lord_cold
 > Tobin stepped down first. For a moment Holt honestly did not recognize him.
-> The boyish softness had gone out of his face. The shoulders were broader. Across his chest and up the side of his throat the black marks curled, glowing faintly red. He was standing in the snow in an open shirt, and he did not look cold at all.
+> The boyish softness had gone out of his face. The shoulders were broader.
+> Across his chest and up the side of his throat the black marks curled, glowing faintly red. He was standing in the snow in an open shirt, and he did not look cold at all.
 > He looked at the escort the way you look at a fence post you are walking past.
 Holt[worried]: Tobin.
 > Something flickered, just for an instant, behind Tobin's eyes. Something young and lost and frightened, like a face at the bottom of a well.
 @show vola vola_velvet 160 168 fade=0.8
 > Then Vola Cloven stepped down out of the carriage behind him, and it was gone.
-> She took hold of his chin and turned his face toward her the way you would turn a dog's head to look at its eyes. She licked her thumb and rubbed a smudge off his cheek. Straightened his collar. Patted his chest twice, over the glowing marks.
+> She took hold of his chin and turned his face toward her the way you would turn a dog's head to look at its eyes.
+> She licked her thumb and rubbed a smudge off his cheek. Straightened his collar. Patted his chest twice, over the glowing marks.
 @portrait Vola vola_velvet
 Vola: There. Presentable.
 > She swept past him toward the house and did not look back.
+@move vola 130 2.0
 Vola: Come, Tobin.
 Vola[smile]: Heel.
 > Pell made a small sound. It might have been a laugh. He strangled it at birth.
 @still 3 ( he does not move )
 > His jaw set. His hands closed into fists. For an instant Holt thought he might turn around and walk back down the road into the snow, and keep walking.
 > Then he followed her. Up the black stone steps, two at a time, until he was exactly an arm's length behind her left shoulder.
-@hide vola fade=1.2
-@hide tobin fade=1.2
+@move tobin 145 1.2
 > At the top the great doors opened by themselves, and heat and red light poured out over the two of them like water.
 > And Holt, standing in the snow, watched the boy lift one hand and set it, slowly and deliberately, on the curve of her backside beneath the furs. And squeeze.
 @amb wind 0 0.2
+@wait 1.0
 > For one terrible heartbeat, nobody breathed.
 @sfx bell
 > Then she laughed. Bright and warm and genuinely delighted. She patted his cheek, twice, the way she always did. Good dog. She laced her fingers through his and drew him in through the doors after her.
 > What stayed with Holt was Tobin's face, in the last instant before the doors hid it. He had been smiling. Pleased with himself, and hungry, and slightly cruel.
 > It was her smile. He had caught it from her the way you catch a fever.
+@hide vola fade=0.6
+@hide tobin fade=0.6
 @sfx boom
 @amb wind 0.3 2
 Pell: Well. I suppose that's that, then.
@@ -1166,7 +1197,8 @@ Old man: Dinner is served in the small hall. If you'll follow me, sir.
 @show holt holt_in 130 162
 @show soldier soldier 90 162
 @show favorite favorite 156 162 left
-> God, the food. Roasted fowl, glazed and crackling. Venison red at the center. Bread still steaming, honey in a pot, apples baked with cinnamon. More food than any of them had seen in their lives, in a house at the top of the world where nothing grew.
+> God, the food. Roasted fowl, glazed and crackling. Venison red at the center. Bread still steaming, honey in a pot, apples baked with cinnamon.
+> More food than any of them had seen in their lives, in a house at the top of the world where nothing grew.
 > They ate like starving men, because they were. For a few minutes, warm and full and half drunk in the firelight, they almost forgot where they were.
 > Holt ate too. But he kept his back to the wall, and he kept watching the old man, who refilled his cup whenever it fell below half.
 Holt: Who were you?
@@ -1207,7 +1239,7 @@ Steward: She did not say. I expect that she thought it would be amusing.
 @fx embers 0.5
 @fire c1 10 112 1.2
 @fire c2 306 112 1.2
-@show chain chain 170 127
+@show chain chain 170 115
 @show tobin tobin_hang 170 162
 @show vola vola_robe 200 162 left
 @show holt holt_bowl 280 162 left
@@ -1223,16 +1255,19 @@ Vola: No, no. Stay. Sit. I've been talking to him for an hour, and he's a terrib
 @shake 1 0.4
 > She dipped a needle into the fresh ink. It hissed. She drew it along a curving line over his lowest rib, and Tobin's whole body went rigid in the chains.
 Vola: Much better with the gag. He whimpers so. It throws off my lines.
+@face vola right
 Vola: Did you eat? Was it good? I told them to do the venison.
 Holt: It was good. Thank you. My lady.
 Vola: And tell Pell that if he ever again speculates within my hearing about what I do with my favorites, I'll show him. In detail. He won't like it nearly as much as he thinks.
 Vola[smile]: You disapprove. I can taste it on you, like smoke. Oh, it's all right. Somebody ought to.
 Vola: You've been loyal, Aldous. You've never once run, never once lied to me, and you didn't laugh at him in the carriage. I notice those things.
 Vola: Your debt. The moneylender on Ash Street. Kell. Four hundred and twelve crowns, with the interest.
+@wait 0.8
 > Holt went cold to his fingertips. He had never told anyone.
 Vola: Consider it paid. Think of it as a thank-you. For being kind to him. He needed a little kindness, I think, before I had him. Something to make the rest of it sweeter.
 @amb heart 0.9 0.2
 @bpm 140
+@face vola left
 > She drew the needle across Tobin's heart.
 @flash #ff6a2a 1.2 a=0.9
 @shake 3 1.2
@@ -1245,15 +1280,20 @@ Vola: Consider it paid. Think of it as a thank-you. For being kind to him. He ne
 Vola[soft]: There. Finished.
 > She laid her palm flat over his heart. Tobin pressed forward into her touch, blindly, the way a dog leans into a hand.
 Vola[smile]: Isn't he beautiful? He's going to be magnificent. Better than the last one. Better than all of them.
+@face vola right
 > Her gaze drifted to the portrait by the bed. A man in red armor wearing a crown, on a hill above a burning city, with a woman in black at his side. The man's face had been burned away.
 Vola[cold]: Do you know what I can't forgive about his son? He's [i]boring[/i]. Thirty years on the throne his father carved out with fire and blood, and what has he done with it? Treaties. Tariffs. A new bridge at Callow Ford.
 Vola: Aldric had burned eleven cities by the time he was thirty. His boy cuts ribbons.
 Holt: The king...
+@wait 1.0
 Vola: Is not the king. A king's son only gets the crown when the king is dead, Aldous. And Aldric isn't.
+@amb drip 0.25 1
 Vola[smile]: He's downstairs. In the cellars, under the lake, where it's cold. I keep him cold. He hates it so.
 Vola: So I thought we might tidy up. Bring Aldric up into the light. Take his head off in the great square, in front of his son and the whole court. Then the son, of course.
+@whisper Mine.
 Vola: And then a new king. A proper one. Mine.
 Vola[laugh]: And since we'll have an army, and an army needs something to do... Lirren.
+@amb drip 0 1
 @bg lirren fade=1.2 keep
 @tint #ffffff 0.1
 @amb fire 0 1
@@ -1267,7 +1307,7 @@ Vola[laugh]: Oh, Aldous. Can you imagine their faces? I haven't had a proper war
 @amb fire 0.6 1
 @fire c1 10 112 1.2
 @fire c2 306 112 1.2
-@show chain chain 170 127
+@show chain chain 170 115
 @show tobin tobin_hang 170 162
 @show vola vola_robe 200 162 left
 @show holt holt_in 236 162 left
@@ -1488,14 +1528,17 @@ Vola[cold]: Say it again, my sweet. Whose name was that?
 > Aldric was awake. He was always awake when she came. He still looked sixty. She had seen to that. It was the age he had been when she got bored.
 Aldric: You've a new one.
 Vola: I have! Oh, Aldric. Oh, you should see him.
+@move vola 150 0.6
 Aldric: I can smell him on you.
 Vola[smile]: He's sweet. He's so sweet. He killed a man for me in the snow and then he blushed when I looked at him. He reminds me of you. Before.
 Aldric: Before you made me what I was.
 Vola[pout]: Before I made you the greatest king who ever lived. You were magnificent. Don't be sour.
+@amb vola 0 2
 Aldric: I know what I was. And I know what you are. You'll build him up until there's nothing he can't burn. Then one day he'll bore you, and you'll put him on a shelf with the rest of us.
 Vola[cold]: No. He's different.
 Aldric: You said that about me. In that same red room. You say it about every one of us.
 Aldric: Do you know what I've thought about, all these years in the dark? That one day you're going to be wrong. One day one of us is going to be just different enough to do the one thing you never see coming.
+@wait 1.0
 Aldric: And I hope I live to see it.
 @sfx burst
 @flash #ffffff 0.6 a=0.8
@@ -1596,7 +1639,7 @@ Vola: Come upstairs. We march in three weeks. And I don't intend to waste a sing
 @amb heart 0.3 2
 @bpm 80
 @tint #ffffff
-@show chain chain 170 127
+@show chain chain 170 115
 @show tobin tobin_lord 170 162
 @show vola vola_robe_down 120 162
 @fade in 2.0
@@ -1605,6 +1648,8 @@ Vola: Come upstairs. We march in three weeks. And I don't intend to waste a sing
 @move vola 214 4.0
 > She walked around him in a slow circle, just looking, the way she had looked at him over the rim of the copper tub a lifetime ago, when he could not lift his eyes from his boots.
 > He could lift them now. He watched her the whole way around.
+@move vola 130 3.0
+@face tobin left
 Vola[smile]: Do you remember the first night? When I climbed into your bed and you lay there stiff as a plank, thinking so loudly about how much trouble you were in?
 @if seen_wall
 Vola[laugh]: And before that. Your hand on the wall between us. I lay in the water and felt it there, an hour at least. Like a moth on a lamp.
@@ -1631,7 +1676,8 @@ Vola[soft]: Say it.
 @sfx bell
 Tobin[lord]: Vola.
 > The first time. Her name, in his mouth, low and rough and certain.
-> Every time he said it she shuddered as if he had struck her. She was saying his name too, over and over, as though she had been starving for the sound of it, and he understood with a sweet, dizzy shock that she had been waiting for this as long as he had.
+> Every time he said it she shuddered as if he had struck her.
+> She was saying his name too, over and over, as though she had been starving for the sound of it, and he understood with a sweet, dizzy shock that she had been waiting for this as long as he had.
 @amb heart 0.8 2
 @bpm 120
 @fade out 3.0 #ff3a1a
@@ -1663,10 +1709,12 @@ Tobin[lord]: Vola.
 @show tobin tobin_war 180 148
 @portrait Tobin tobin_war
 > The capital fell in a single day.
-> It should not have. High walls, old walls. Four thousand men, cannon on the towers, iron gates never once breached. And warning: Aldous Holt had stumbled through the north gate eleven days before, half dead, and told the young king everything.
+> It should not have. High walls, old walls. Four thousand men, cannon on the towers, iron gates never once breached.
+> And warning: Aldous Holt had stumbled through the north gate eleven days before, half dead, and told the young king everything.
 > The king had summoned every mage left in the kingdom into the hall of the throne and barred the doors behind them. They had not come out again.
 > It did not matter. Vola had built those walls. She knew where they were weak, because she had made them weak, on purpose, in places only she would ever think to look.
-> They came out of the north on the first day of spring. A thousand men. And around them, her host: the iron-skinned things in their hundreds, things that flew on wings like burnt leather, things with no shape at all but a heat-shimmer and a smell of sulfur.
+> They came out of the north on the first day of spring. A thousand men.
+> And around them, her host: the iron-skinned things in their hundreds, things that flew on wings like burnt leather, things with no shape at all but a heat-shimmer and a smell of sulfur.
 > It was the hill from the portrait. Tobin knew it the moment he saw it.
 @portrait Vola vola_velvet
 @sprite vola vola_fire
@@ -1765,14 +1813,16 @@ Vola[wild]: My turn.
 @fx ash 0.4
 @glow tglow 266 96 #ffb04a 60 a=0.25 flicker
 @show tobin tobin_war 206 160 left
-@show king king_kneel 160 160
-@show holt holt_hurt 176 160
 @portrait Tobin tobin_war
 @portrait Holt holt_hurt
 > Tobin rode up to the palace at midnight. He walked the length of the great hall through the rows of his kneeling soldiers, and he did not sit on the throne. Not yet.
+@show king king_kneel 160 160 fade=0.8
 > They brought the king to him first: a soft, worried, ordinary face, a face for treaties and new bridges. Barefoot, in his nightshirt, shaking.
 King: You're one of hers. Like my father.
-> They brought the second prisoner in behind him. Bloody. One eye swollen shut, his arm hanging wrong, a burn across one side of his face. He had stood on the walls and fought to the very end. It had taken three of them to put him on his knees.
+@show holt holt_hurt 120 160 fade=0.8
+@move holt 176 1.5
+> They brought the second prisoner in behind him. Bloody. One eye swollen shut, his arm hanging wrong, a burn across one side of his face.
+> He had stood on the walls and fought to the very end. It had taken three of them to put him on his knees.
 > The two of them looked at each other. The burned old soldier, and the thing that had been Tobin Marsh.
 Tobin: Hello, Aldous.
 > Holt did not answer. He looked for a long time, the way a man looks at the house he grew up in after it has burned. Then he looked away, at the empty throne, and something moved in his face that Tobin could not read.
@@ -1789,8 +1839,10 @@ Vola[smile]: Oh, how lovely. You've brought me presents.
 King: Lady Cloven. My father told me about you, when I was a boy. That you were the most beautiful thing he had ever seen. And the most terrible.
 King: That on the night of his crowning you sat on that throne before he could, and made him kneel at your feet to receive his crown.
 King: It's yours. It always was. I've known it for thirty years, sitting there with your shadow on it. So sit on it. Take it. Let it be done.
+@wait 0.8
 > Beside the king, Tobin saw Holt go still.
 Vola[smile]: In a moment. I'd like to watch something first.
+@face vola left
 Vola: Tobin, my sweet. Kill them. The king first, I think. So that Aldous can watch.
 @amb heart 0.6 0.5
 @bpm 110
@@ -1889,18 +1941,22 @@ Vola[smile]: Well. Why not? For old times' sake.
 > Every rune hidden in the grain beneath the gilt, laid there over eleven frantic days and nights, blazed up white. Not red. Not gold. A cold, clean, terrible white, like frost on a winter morning.
 @amb tobin 0 1
 @cg cg_bind 0.8
-> It came up like chains. Like roots. It bound her wrists to the arms of the throne, and her waist, and her throat. And it bound Tobin too, because his body was against hers and his marks were written in her ink, and the throne could not tell where one of them stopped and the other began.
+> It came up like chains. Like roots. It bound her wrists to the arms of the throne, and her waist, and her throat.
+> And it bound Tobin too, because his body was against hers and his marks were written in her ink, and the throne could not tell where one of them stopped and the other began.
 @sfx boom
 @shake 5 2.5
 @flash #ff2a1a 0.5 a=0.6
 > Vola screamed. It shook the hall. It shook the city.
 > All over the capital, every fire still burning leapt up a hundred feet into the night, and then, all together, went out.
+@sfx hiss
+@vignette 1 1
 > In the sudden blackness the only light left in the world was the white blaze of the throne, and the red of her eyes, an inch from his.
 @portrait Vola vola_furious
 Vola: What have you done?
 > He could not have told her. He understood, distantly, that he was never going to be free of her now. Not in this life, and perhaps not in any other.
 > He had wanted her since the first day in the snow, and now he had her, and she had him, and that was all there was ever going to be.
 @portrait Vola vola_laugh
+@amb vola 0.2 3
 > Slowly, impossibly, the rage drained out of her face. Her lips curved. Her eyes went heavy and dark. And Vola Cloven began, softly, to laugh.
 Vola: Oh, my sweet. Oh, Tobin.
 Vola: And here I thought you were dull.
@@ -2088,6 +2144,7 @@ Vola: My lord.
 ~ Inside, where he could not see, Vola Cloven was screaming with joy.
 ~ He had simply sat there and let her rage herself hoarse, the way she had once let him whimper on a bed in an inn. Patient. Unbothered. Watching.
 ~ That was what had done it. Not the binding. The watching.
+@whisper My lord.
 ~ My lord. Her own mouth had said it. Not kings, not gods, not the things she had called up out of the dark had ever pulled those words out of her.
 ~ She wanted to kill him for it. She wanted to kiss him until neither of them could breathe. And more than anything she had wanted in her long life, she wanted to see what he would do next.
 ~ Aldric had been right. One of them had been different.
@@ -2096,7 +2153,8 @@ Vola: My lord.
 ~ She decided she was going to be very bad at kneeling for a very long time. She already knew exactly how he would look at her when she was.
 @wait 1.5
 @amb vola 0 4
-> Somewhere far above, the world went on. Kings were crowned in another hall, and died, and were forgotten. The capital was rebuilt. Children grew up hearing the old story of the sealed hall and did not believe it. In Lirren, the vineyards came into leaf every spring.
+> Somewhere far above, the world went on. Kings were crowned in another hall, and died, and were forgotten.
+> The capital was rebuilt. Children grew up hearing the old story of the sealed hall and did not believe it. In Lirren, the vineyards came into leaf every spring.
 > Inside, in the white light, on the throne of a kingdom that had forgotten them, Tobin Marsh drew Vola Cloven close against his chest and laid his marked hand on the back of her neck.
 @if coat_held
 > The way a boy on an inn bench had once held her coat: with both arms, as if it might get cold.
