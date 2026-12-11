@@ -1028,12 +1028,40 @@ def throne_hall(mode="lit"):
     for i in range(4):
         c.paint(c.rect(232 - i * 6, 126 + i * 6, 300 + i * 4, 132 + i * 6), 0.4 + 0.1 * i, ramp)
     tr = GOLD if lit else WHITE
-    back = c.poly([(252, 126), (252, 78), (258, 64), (262, 74), (266, 60), (270, 74), (274, 64), (280, 78), (280, 126)])
-    c.paint(back, np.clip(0.4 + (c.xx - 252) / 40, 0, 1), tr)
-    c.paint(c.rect(246, 106, 286, 114), 0.7, tr)
-    for ax in (246, 282):  # flame-carved arms
-        c.paint(c.poly([(ax, 114), (ax, 100), (ax + 2, 94), (ax + 4, 100), (ax + 4, 114)]), 0.8, tr)
-    c.paint(c.rect(252, 114, 280, 126), 0.35, R("#5a1010", "#7a1a18") if lit else WHITE)
+    dark = R("#120a04", "#24160a") if lit else R("#3a4458", "#7884a0")
+    # the back: a crown of carved flames, tallest at the centre
+    spires = [(250, 84), (254, 70), (258, 78), (261, 60), (264, 72), (266, 52), (268, 72), (271, 60), (274, 78), (278, 70), (282, 84)]
+    back = c.poly([(250, 126)] + spires + [(282, 126)])
+    shade = np.clip(0.25 + (c.xx - 250) / 46 + (126 - c.yy) / 160, 0, 1)
+    c.paint(back, shade, tr)
+    # a sunken panel, its edge caught by the light
+    panel = c.poly([(256, 120), (256, 88), (262, 76), (266, 66), (270, 76), (276, 88), (276, 120)])
+    c.paint(panel, np.clip(0.05 + (c.xx - 256) / 60, 0, 0.45), tr)
+    c.solid(panel & ~np.roll(panel, 1, axis=1), tr[-1])
+    # flame grooves carved down the panel
+    for gx, top in ((260, 90), (266, 76), (272, 90)):
+        for y in range(top, 118, 2):
+            c.px(gx + (1 if (y // 4) % 2 else 0), y, dark[0])
+    # the rune that waits in the grain (only shows once the light is wrong)
+    for (x, y) in ((264, 100), (265, 99), (266, 100), (267, 101), (266, 102), (268, 99)):
+        c.px(x, y, tr[1] if lit else WHITE[6])
+    # seat and cushion
+    c.paint(c.rect(246, 112, 286, 116), np.clip(0.55 + (c.xx - 246) / 90, 0, 1), tr)
+    c.solid(c.rect(246, 112, 286, 113), tr[-1])
+    cush = c.rect(252, 107, 280, 112)
+    c.paint(cush, np.clip(0.2 + (c.xx - 252) / 40 + (112 - c.yy) / 12, 0, 1), R("#3a0808", "#6a1414", "#9a2420") if lit else WHITE)
+    # arms that end in curled flames
+    for ax, d in ((246, 1), (282, -1)):
+        arm = c.poly([(ax, 116), (ax, 100), (ax + 2 * d, 94), (ax + 5 * d, 96), (ax + 4 * d, 102), (ax + 4 * d, 116)])
+        c.paint(arm, np.clip(0.45 + (c.xx - ax) * d / 10, 0, 1), tr)
+        c.px(ax + 3 * d, 95, tr[-1])
+    # legs and plinth
+    for lx in (248, 280):
+        c.paint(c.rect(lx, 116, lx + 4, 126), 0.5, tr)
+    c.paint(c.rect(252, 116, 280, 126), 0.12, dark)
+    outline_mask = back | c.rect(246, 100, 290, 126)
+    edge = outline_mask & ~(np.roll(outline_mask, 1, 0) & np.roll(outline_mask, -1, 0) & np.roll(outline_mask, 1, 1) & np.roll(outline_mask, -1, 1))
+    c.solid(edge & (c.yy < 100) & back, dark[0])
     if mode == "bound":
         # two figures fused on the throne, bound in white
         fig = c.poly([(256, 124), (256, 92), (262, 84), (270, 84), (276, 92), (276, 124)])
@@ -1546,7 +1574,7 @@ def shade_part(c, mask, col, back=2, front=True, top=True, bottom=1, flip=False)
     bx = 1 if flip else -1  # the back is to the left when facing right
     if back:
         c.solid(mask & ~shift(mask, -bx * 1, 0), sh)
-        if back > 1:
+        if back > 1 and sum(base) < 330:  # light cloth stays clean; dark cloth gets a dithered fold
             inner = mask & ~shift(mask, -bx * back, 0) & shift(mask, -bx, 0)
             c.solid(inner & ((c.xx + c.yy) % 2 == 0), sh)
     if bottom:
@@ -1659,7 +1687,7 @@ def person(spec, frame):
         shoulder = (cx - 3, sh_y + 1)
     back_arm = limb(c, [shoulder, elbows[0], hands[0]], 3)
     shade_part(c, back_arm, tuple(int(v * 0.72) for v in arm_col), back=1, top=False)
-    c.solid(c.ellipse(hands[0][0], hands[0][1], 1.2, 1.2), skin_sh)
+    c.solid(c.rect(hands[0][0] - 1, hands[0][1] - 1, hands[0][0] + 1, hands[0][1] + 1), skin_sh)
 
     # ---------------------------------------------------------- skirts and coats
     hem = {"coat": 40, "dress": 46, "gown": 47, "robe": 43, "shirt": 30, "livery": 38,
@@ -1812,8 +1840,9 @@ def person(spec, frame):
     if pose == "hang":
         ring(c, front_arm)
     shade_part(c, front_arm, arm_col, back=1, top=True)
-    hand = c.ellipse(hands[1][0], hands[1][1], 1.5, 1.5)
-    shade_part(c, hand, skin, back=1)
+    hx0, hy0 = hands[1]
+    c.solid(c.rect(hx0 - 1, hy0 - 1, hx0 + 1, hy0 + 1), skin)
+    c.px(hx0 - 1, hy0, skin_sh); c.px(hx0, hy0 + 1, skin_sh)  # knuckles in shadow
     fh = hands[1]
     if spec.get("flame"):
         for (hx_, hy_) in (hands[1], hands[0]):
@@ -1861,11 +1890,13 @@ def person(spec, frame):
             if y > hy - 2:
                 c.px(x, y, rng.choice(BLOOD[1:]))
     if spec.get("snowy"):
-        for x in range(sx0, sx1 + 2, 2):
-            if c.a[sh_y, x, 3]:
-                c.px(x, sh_y, hx("#e0e8f2"))
-            if c.a[sh_y + 1, x + 1, 3] and x % 4 == 0:
-                c.px(x + 1, sh_y + 1, hx("#b8c4d4"))
+        # snow settles only on the upward-facing edges of shoulders and hood
+        op = c.opaque()
+        up = op & ~np.roll(op, 1, axis=0)
+        rng = random.Random(3 + frame)
+        for y, x in np.argwhere(up):
+            if y > 2 and (sh_y - 2 <= y <= sh_y + 2 or y < hy - 3) and rng.random() < 0.6:
+                c.px(x, y, hx("#e0e8f2") if rng.random() < 0.7 else hx("#b8c4d4"))
     outline(c)
     return c
 
@@ -1943,20 +1974,42 @@ def carriage(frame):
 
 
 def vola_tub(frame):
-    c = Canvas(48, 26)
+    c = Canvas(64, 34)
     skin, sh = PAL["pale"]
     hair, hl = HAIR["black"]
-    # hair hanging over the rim nearly to the floor
-    c.solid(c.rect(2, 6, 9, 26), hair)
-    for x in (3, 6):
-        c.solid(c.rect(x, 8, x + 1, 25), hl)
-    c.solid(c.ellipse(10, 6, 5, 5), skin)
-    c.solid(c.rect(4, 3, 12, 6), hair)
-    c.px(13, 6, hx("#ff3030"))
-    c.solid(c.rect(12, 10, 30, 14), skin)
-    c.solid(c.rect(12, 12, 30, 14), sh)
-    c.solid(c.rect(26, 9, 46, 11), skin)  # arm along the rim
-    c.solid(c.rect(44, 8, 47, 11), skin)
+    # hair poured over the rim, nearly to the floor, stirring a little
+    sway = [0, 1, 0, -1][frame]
+    strands = c.poly([(4, 8), (13, 6), (14, 12), (12 + sway, 33), (3 + sway, 33), (2, 18)])
+    shade_part(c, strands, hair, back=1)
+    for x in (5, 8, 11):
+        for y in range(12, 33):
+            if strands[y, min(x + (y > 22) * sway, 63)] and (y + x) % 5:
+                c.px(x + (y > 22) * sway, y, hl)
+    # head tipped back against the rim
+    head = c.ellipse(15, 9, 4.6, 5.2)
+    shade_part(c, head, skin, back=1)
+    cap = c.ellipse(14, 7, 4.8, 4.2) & c.rect(0, 0, 15, 20) | c.rect(9, 3, 17, 6) & c.ellipse(14, 7, 5, 4.6)
+    c.solid(cap, hair)
+    c.px(18, 8, hx("#ff3030")); c.px(19, 8, hx("#a01818"))  # the red eye, half closed
+    c.px(18, 7, hair)
+    c.px(20, 10, skin); c.px(19, 12, sh)
+    # throat, collarbones and bare shoulders above the waterline
+    throat = c.poly([(15, 13), (19, 12), (21, 17), (16, 18)])
+    shade_part(c, throat, sh, back=1, top=False)
+    body = (c.ellipse(24, 22, 11, 4.5) | c.ellipse(31, 20, 4, 3)) & c.rect(0, 0, 64, 23)
+    shade_part(c, body, skin, back=1, top=False)
+    c.solid(body & (c.yy >= 21), sh)  # under the water's skin
+    c.px(22, 18, sh); c.px(23, 18, sh); c.px(26, 18, sh)  # collarbone
+    # one arm laid along the rim, wrist hanging loose over the edge
+    arm = limb(c, [(33, 18), (41, 15), (49, 15)], 3)
+    shade_part(c, arm, sh, back=1, top=False)
+    c.solid(c.rect(49, 15, 52, 17), sh)
+    for fx in (50, 51, 52):
+        c.px(fx, 17, sh); c.px(fx, 18 + (fx == 51), sh)  # fingers hanging over the rim
+    # the water closing over her: a dark band with a bright meniscus
+    c.solid(c.rect(13, 22, 40, 24) & c.opaque(), sh)
+    for x in range(13, 40, 3):
+        c.px(x + frame % 3, 21, hx("#f8f0ec"))
     outline(c)
     return c
 

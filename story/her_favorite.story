@@ -193,8 +193,8 @@ Vola: Go on ahead. See to it.
 @show holt holt_in 226 162
 @show tobin tobin_coat 206 162
 @show drover drover 120 162
-@show bett bett 78 162
-@show girl1 girl 64 162
+@show bett bett 82 162
+@show girl1 girl 56 162
 > The common room was warm and loud and smelled of woodsmoke, wet wool, and beer.
 Innkeeper: Lads, I wish I could. I'm full up to the rafters. Storm's had the road shut two days. I've men sleeping in the stable.
 > Holt did not reach for his rifle. He leaned in across the bar and looked the innkeeper in the eye.
@@ -295,11 +295,11 @@ Innkeeper: That's what frightens me, son.
 @amb water 0.05 1
 @fire hearth 47 146 1.3
 @fx motes 0.5
-@show holt holt_in 130 162
-@show drover drover 150 162 left
+@show holt holt_in 134 162
+@show drover drover 158 162 left
 @show bett bett 64 162
 @show tobin tobin_shirt 82 162 left
-@show girl1 girl 100 162 left
+@show girl1 girl 104 162 left
 > It took the better part of an hour for the room to forget her.
 > When Vola Cloven bathed, she took her time about it, and she did not care to be disturbed. Every escort learned that in his first week. They had heard the story of the man who knocked. Nobody had ever told them the ending.
 > So for a while, at least, they were off the leash.
@@ -317,7 +317,7 @@ Bett: Is she really a thousand years old? Did you see her do magic? Is it true a
 @amb fire 0 0.1
 @fx motes 0
 @fx steam 1.0
-@show vtub vola_tub 135 126
+@show vtub vola_tub 135 129
 @glow candle1 72 96 #ffb04a 22 a=0.4 flicker
 @glow candle2 250 96 #ffb04a 22 a=0.4 flicker
 @fade in 1.5
@@ -365,7 +365,7 @@ Vola: The young one. Come here.
 @amb water 0.3 0.1
 @amb crowd 0.06 0.1
 @fx steam 1.6
-@show vtub vola_tub 135 126
+@show vtub vola_tub 135 129
 @show tobin tobin_blush 236 152 left
 @glow candle1 72 96 #ffb04a 22 a=0.4 flicker
 @glow candle2 250 96 #ffb04a 22 a=0.4 flicker
@@ -572,7 +572,7 @@ Holt[worried]: I know, lad. I was here. Go and get the water. Before she has to 
 @amb fire 0 0.1
 @fx steam 1.2
 @tint #ffd0d0
-@show vtub vola_tub 135 126
+@show vtub vola_tub 135 129
 @show tobin tobin_shirt 200 152 left
 @glow candle1 72 96 #ffb04a 22 a=0.4 flicker
 @glow candle2 250 96 #ffb04a 22 a=0.4 flicker
@@ -1811,16 +1811,16 @@ Vola[wild]: My turn.
 @amb fire 0.3 1
 @amb drone 0.45 2
 @fx ash 0.4
-@glow tglow 266 96 #ffb04a 60 a=0.25 flicker
+@glow tglow 266 96 #ffb04a 60 a=0.14 flicker
 @show tobin tobin_war 206 160 left
 @portrait Tobin tobin_war
 @portrait Holt holt_hurt
 > Tobin rode up to the palace at midnight. He walked the length of the great hall through the rows of his kneeling soldiers, and he did not sit on the throne. Not yet.
-@show king king_kneel 160 160 fade=0.8
+@show king king_kneel 130 160 fade=0.8
 > They brought the king to him first: a soft, worried, ordinary face, a face for treaties and new bridges. Barefoot, in his nightshirt, shaking.
 King: You're one of hers. Like my father.
-@show holt holt_hurt 120 160 fade=0.8
-@move holt 176 1.5
+@show holt holt_hurt 96 160 fade=0.8
+@move holt 166 1.5
 > They brought the second prisoner in behind him. Bloody. One eye swollen shut, his arm hanging wrong, a burn across one side of his face.
 > He had stood on the walls and fought to the very end. It had taken three of them to put him on his knees.
 > The two of them looked at each other. The burned old soldier, and the thing that had been Tobin Marsh.
@@ -1831,7 +1831,7 @@ Tobin: Hello, Aldous.
 @fire carpet1 40 168 1.2
 @fire carpet2 90 164 1.2
 @show vola vola_rags 10 164 fade=1.0
-@move vola 226 4.5
+@move vola 240 4.5
 @portrait Vola vola_bloody
 > The fire came in first. It always came in first now. Then she came walking up between the lines of flame, barefoot on the red carpet, and every head in the hall bowed.
 > Ruined and radiant. Soot to the knees and blood to the elbows. She looked like a woman walking home at dawn from the best night of her life.
